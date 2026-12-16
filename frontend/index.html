@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExamVault | Verified Past Exam Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#archive" class="brand" id="brand-link" aria-label="ExamVault home">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="4" stroke="#1746A2" stroke-width="2" fill="#EBF0F6"/>
+          <path d="M8 9H20M8 14H16M8 19H14" stroke="#0F1C2E" stroke-width="2" stroke-linecap="round"/>
+          <path d="M18 17L20.2 19.2L23.5 15.5" stroke="#1746A2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-wordmark">ExamVault</span>
+      </a>
+
+      <nav class="header-controls" aria-label="Workspace views">
+        <div class="segmented-control" role="tablist" aria-label="Workspace view">
+          <button
+            type="button"
+            role="tab"
+            id="tab-archive"
+            class="segment-btn is-active"
+            aria-selected="true"
+            aria-controls="view-archive"
+            data-view="archive"
+          >Student Archive</button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-reviewer"
+            class="segment-btn"
+            aria-selected="false"
+            aria-controls="view-reviewer"
+            data-view="reviewer"
+          >Reviewer Queue</button>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="open-submit-modal">Submit exam</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Student Archive View -->
+    <section id="view-archive" class="view-section" role="tabpanel" aria-labelledby="tab-archive">
+      <div class="container">
+        <div class="workspace-intro">
+          <h1>Verified Past Exam Archive</h1>
+          <p class="intro-copy">Search reviewed course exams, inspect solution revision histories, and download verified PDFs.</p>
+        </div>
+
+        <section class="panel filter-panel" aria-label="Search verified exams">
+          <form id="archive-filter-form" class="filter-grid" novalidate>
+            <div class="field field-wide">
+              <label for="archive-q">Keyword search</label>
+              <input
+                type="search"
+                id="archive-q"
+                name="q"
+                placeholder="Search course code or exam title"
+                autocomplete="off"
+              >
+            </div>
+
+            <div class="field">
+              <label for="archive-course">Course code</label>
+              <input
+                type="text"
+                id="archive-course"
+                name="course_code"
+                placeholder="e.g. CS101"
+                autocomplete="off"
+              >
+            </div>
+
+            <div class="field">
+              <label for="archive-semester">Semester</label>
+              <input
+                type="text"
+                id="archive-semester"
+                name="semester"
+                placeholder="e.g. Fall 2025"
+                autocomplete="off"
+              >
+            </div>
+
+            <div class="field">
+              <label for="archive-type">Exam type</label>
+              <select id="archive-type" name="exam_type">
+                <option value="">All exam types</option>
+                <option value="Midterm">Midterm</option>
+                <option value="Final">Final</option>
+                <option value="Quiz">Quiz</option>
+                <option value="Quiz 1">Quiz 1</option>
+                <option value="Quiz 2">Quiz 2</option>
+                <option value="Practice">Practice</option>
+                <option value="Lab Exam">Lab Exam</option>
+              </select>
+            </div>
+
+            <div class="filter-actions">
+              <button type="submit" class="btn btn-secondary">Apply filters</button>
+              <button type="button" class="btn btn-text" id="archive-reset-btn">Reset</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel results-panel" aria-labelledby="archive-results-heading">
+          <div class="panel-header">
+            <h2 id="archive-results-heading">Published exams</h2>
+            <p id="archive-result-count" class="meta-summary tabular-data" aria-live="polite">Loading catalog...</p>
+          </div>
+
+          <div id="archive-status-banner" class="notice-banner" hidden></div>
+
+          <div class="table-wrap" id="archive-table-wrap">
+            <table class="data-table" id="archive-table">
+              <thead>
+                <tr>
+                  <th scope="col">Course</th>
+                  <th scope="col">Exam title</th>
+                  <th scope="col">Semester</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Version</th>
+                  <th scope="col">Published</th>
+                  <th scope="col">Reviewer note</th>
+                  <th scope="col" class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="archive-tbody"></tbody>
+            </table>
+          </div>
+
+          <div id="archive-empty-state" class="empty-state" hidden></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Reviewer Queue View -->
+    <section id="view-reviewer" class="view-section" role="tabpanel" aria-labelledby="tab-reviewer" hidden>
+      <div class="container">
+        <div class="workspace-intro workspace-intro-split">
+          <div>
+            <h1>Submission Review Queue</h1>
+            <p class="intro-copy">Inspect pending PDF uploads, verify course metadata, publish to the archive, or upload corrected solutions.</p>
+          </div>
+          <div class="reviewer-session-actions" id="reviewer-session-actions" hidden>
+            <button type="button" class="btn btn-secondary" id="lock-session-btn">Lock session</button>
+          </div>
+        </div>
+
+        <!-- Inline Passcode Unlock Prompt -->
+        <section id="reviewer-unlock-panel" class="panel unlock-panel" hidden aria-labelledby="unlock-heading">
+          <div class="unlock-inner">
+            <h2 id="unlock-heading">Reviewer passcode required</h2>
+            <p class="unlock-copy">Enter the reviewer passcode configured for this instance to inspect submissions and publish exams.</p>
+            <form id="reviewer-unlock-form" class="unlock-form" novalidate>
+              <div class="field unlock-field">
+                <label for="reviewer-passcode-input">Passcode</label>
+                <input
+                  type="password"
+                  id="reviewer-passcode-input"
+                  name="passcode"
+                  required
+                  autocomplete="current-password"
+                  placeholder="Enter reviewer passcode"
+                >
+              </div>
+              <button type="submit" class="btn btn-primary" id="unlock-submit-btn">Unlock queue</button>
+            </form>
+            <p id="unlock-error" class="form-error" role="alert" hidden></p>
+          </div>
+        </section>
+
+        <div id="reviewer-auth-error" class="notice-banner" hidden></div>
+
+        <!-- Unlocked Queue Workspace -->
+        <div id="reviewer-workspace" hidden>
+          <section class="panel filter-panel" aria-label="Filter submissions">
+            <div class="reviewer-toolbar">
+              <div class="segmented-control" role="tablist" aria-label="Filter by submission status" id="reviewer-status-tabs">
+                <button type="button" role="tab" class="segment-btn is-active" aria-selected="true" data-status="">All</button>
+                <button type="button" role="tab" class="segment-btn" aria-selected="false" data-status="Pending">Pending</button>
+                <button type="button" role="tab" class="segment-btn" aria-selected="false" data-status="Verified">Verified</button>
+                <button type="button" role="tab" class="segment-btn" aria-selected="false" data-status="Rejected">Rejected</button>
+              </div>
+
+              <form id="reviewer-filter-form" class="reviewer-filter-inputs" novalidate>
+                <div class="field">
+                  <label for="rev-filter-course">Course code</label>
+                  <input type="text" id="rev-filter-course" name="course_code" placeholder="e.g. CS101" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="rev-filter-semester">Semester</label>
+                  <input type="text" id="rev-filter-semester" name="semester" placeholder="e.g. Fall 2025" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="rev-filter-type">Exam type</label>
+                  <select id="rev-filter-type" name="exam_type">
+                    <option value="">All exam types</option>
+                    <option value="Midterm">Midterm</option>
+                    <option value="Final">Final</option>
+                    <option value="Quiz">Quiz</option>
+                    <option value="Quiz 1">Quiz 1</option>
+                    <option value="Quiz 2">Quiz 2</option>
+                    <option value="Practice">Practice</option>
+                    <option value="Lab Exam">Lab Exam</option>
+                  </select>
+                </div>
+                <div class="filter-actions">
+                  <button type="submit" class="btn btn-secondary">Apply filters</button>
+                  <button type="button" class="btn btn-text" id="rev-reset-btn">Reset</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section class="panel results-panel" aria-labelledby="reviewer-queue-heading">
+            <div class="panel-header">
+              <h2 id="reviewer-queue-heading">Submitted exams</h2>
+              <p id="reviewer-result-count" class="meta-summary tabular-data" aria-live="polite">Loading submissions...</p>
+            </div>
+
+            <div id="reviewer-status-banner" class="notice-banner" hidden></div>
+
+            <div class="table-wrap" id="reviewer-table-wrap">
+              <table class="data-table" id="reviewer-table">
+                <thead>
+                  <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Course</th>
+                    <th scope="col">Exam title</th>
+                    <th scope="col">Semester</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Updated</th>
+                    <th scope="col" class="col-actions">Review</th>
+                  </tr>
+                </thead>
+                <tbody id="reviewer-tbody"></tbody>
+              </table>
+            </div>
+
+            <div id="reviewer-empty-state" class="empty-state" hidden></div>
+          </section>
+
+          <!-- Two-Pane Review Workbench -->
+          <section id="review-workbench" class="panel workbench-panel" hidden aria-labelledby="workbench-heading">
+            <div class="workbench-header">
+              <div>
+                <h2 id="workbench-heading">Review workbench</h2>
+                <p id="workbench-subtitle" class="meta-summary tabular-data"></p>
+              </div>
+              <button type="button" class="btn btn-text" id="close-workbench-btn">Close workbench</button>
+            </div>
+
+            <div class="workbench-grid">
+              <!-- Left/Top Pane: PDF Preview -->
+              <div class="workbench-preview-pane">
+                <div class="preview-bar">
+                  <label for="preview-version-select" class="preview-label">Preview version</label>
+                  <div class="preview-controls">
+                    <select id="preview-version-select" class="preview-select tabular-data"></select>
+                    <a id="preview-open-tab" class="btn btn-text" target="_blank" rel="noopener noreferrer" hidden>Open in tab</a>
+                  </div>
+                </div>
+
+                <div id="preview-error-banner" class="notice-banner" hidden></div>
+
+                <div class="preview-frame-wrap" id="preview-frame-wrap">
+                  <div id="preview-loading" class="preview-placeholder" hidden>Loading PDF preview...</div>
+                  <iframe id="pdf-preview-frame" title="Submission PDF preview" class="pdf-iframe"></iframe>
+                </div>
+              </div>
+
+              <!-- Right/Bottom Pane: Metadata, Moderation & Revision Upload -->
+              <div class="workbench-controls-pane">
+                <dl class="readonly-specs">
+                  <div class="spec-row">
+                    <dt>Status</dt>
+                    <dd id="wb-status-cell"></dd>
+                  </div>
+                  <div class="spec-row">
+                    <dt>Permanent object key</dt>
+                    <dd id="wb-object-key" class="tabular-data break-word"></dd>
+                  </div>
+                  <div class="spec-row">
+                    <dt>Current version</dt>
+                    <dd id="wb-current-version" class="tabular-data"></dd>
+                  </div>
+                  <div class="spec-row">
+                    <dt>Semester</dt>
+                    <dd id="wb-semester"></dd>
+                  </div>
+                </dl>
+
+                <form id="moderation-form" class="moderation-form" novalidate>
+                  <div class="form-row-2">
+                    <div class="field">
+                      <label for="wb-course-code">Course code</label>
+                      <input type="text" id="wb-course-code" name="course_code" required>
+                    </div>
+                    <div class="field">
+                      <label for="wb-exam-type">Exam type</label>
+                      <select id="wb-exam-type" name="exam_type" required>
+                        <option value="Midterm">Midterm</option>
+                        <option value="Final">Final</option>
+                        <option value="Quiz">Quiz</option>
+                        <option value="Quiz 1">Quiz 1</option>
+                        <option value="Quiz 2">Quiz 2</option>
+                        <option value="Practice">Practice</option>
+                        <option value="Lab Exam">Lab Exam</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label for="wb-display-title">Display title</label>
+                    <input type="text" id="wb-display-title" name="display_title" required>
+                  </div>
+
+                  <div class="field">
+                    <label for="wb-reviewer-note">Reviewer note</label>
+                    <textarea id="wb-reviewer-note" name="reviewer_note" rows="3" placeholder="Add verification details, answer key coverage, or rejection reason"></textarea>
+                  </div>
+
+                  <div id="wb-action-feedback" class="feedback-message" hidden aria-live="polite"></div>
+
+                  <div class="moderation-actions">
+                    <button type="button" class="btn btn-primary" id="btn-approve">Approve &amp; Publish</button>
+                    <button type="button" class="btn btn-secondary" id="btn-keep-pending">Save Changes / Keep Pending</button>
+                    <button type="button" class="btn btn-danger-outline" id="btn-reject">Reject</button>
+                  </div>
+                </form>
+
+                <div class="workbench-divider" role="separator"></div>
+
+                <form id="revision-upload-form" class="revision-form" novalidate>
+                  <h3 class="subsection-heading">Upload Corrected Solution Revision</h3>
+                  <p class="helper-text">Append a new PDF revision while preserving earlier versions under the same permanent object key. Maximum 20 MB.</p>
+                  <div class="field">
+                    <label for="revision-file-input">Corrected PDF file</label>
+                    <input type="file" id="revision-file-input" name="file" accept=".pdf,application/pdf" required>
+                  </div>
+                  <div id="revision-feedback" class="feedback-message" hidden aria-live="polite"></div>
+                  <div class="revision-actions">
+                    <button type="submit" class="btn btn-secondary" id="btn-upload-revision">Upload revision</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-note">ExamVault stores reviewed academic PDFs with immutable version history.</p>
+      <p class="footer-note tabular-data">Maximum upload size 20 MB per PDF revision</p>
+    </div>
+  </footer>
+
+  <!-- Submit Exam Modal -->
+  <div id="submit-modal-backdrop" class="modal-backdrop" hidden>
+    <div
+      class="modal-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="submit-modal-title"
+      id="submit-modal"
+    >
+      <div class="modal-header">
+        <h2 id="submit-modal-title">Submit exam PDF</h2>
+        <button type="button" class="icon-close-btn" id="close-submit-modal" aria-label="Close submit exam dialog">&times;</button>
+      </div>
+
+      <form id="submit-exam-form" class="modal-body" novalidate>
+        <p class="modal-intro">New uploads enter the reviewer queue as Pending before appearing in the public Student Archive.</p>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="sub-course-code">Course code</label>
+            <input type="text" id="sub-course-code" name="course_code" required placeholder="e.g. CS101" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="sub-semester">Semester</label>
+            <input type="text" id="sub-semester" name="semester" required placeholder="e.g. Fall 2025" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="sub-exam-type">Exam type</label>
+            <select id="sub-exam-type" name="exam_type" required>
+              <option value="Midterm">Midterm</option>
+              <option value="Final">Final</option>
+              <option value="Quiz">Quiz</option>
+              <option value="Quiz 1">Quiz 1</option>
+              <option value="Quiz 2">Quiz 2</option>
+              <option value="Practice">Practice</option>
+              <option value="Lab Exam">Lab Exam</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sub-display-title">Display title</label>
+            <input type="text" id="sub-display-title" name="display_title" required placeholder="e.g. Midterm 1 with Solutions" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="sub-file">Exam PDF file (maximum 20 MB)</label>
+          <input type="file" id="sub-file" name="file" accept=".pdf,application/pdf" required>
+        </div>
+
+        <div id="submit-feedback" class="feedback-message" hidden aria-live="polite"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-text" id="cancel-submit-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submit-exam-btn">Submit for review</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Student Exam Inspect Drawer -->
+  <div id="inspect-drawer-backdrop" class="drawer-backdrop" hidden>
+    <aside
+      class="drawer-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-title"
+      id="inspect-drawer"
+    >
+      <div class="drawer-header">
+        <div class="drawer-heading-group">
+          <h2 id="drawer-title">Exam details</h2>
+          <p id="drawer-meta" class="meta-summary tabular-data"></p>
+        </div>
+        <button type="button" class="icon-close-btn" id="close-inspect-drawer" aria-label="Close exam details drawer">&times;</button>
+      </div>
+
+      <div class="drawer-body">
+        <dl class="readonly-specs">
+          <div class="spec-row">
+            <dt>Verification status</dt>
+            <dd id="drawer-status"></dd>
+          </div>
+          <div class="spec-row">
+            <dt>Course and semester</dt>
+            <dd id="drawer-course-semester"></dd>
+          </div>
+          <div class="spec-row">
+            <dt>Exam type</dt>
+            <dd id="drawer-exam-type"></dd>
+          </div>
+          <div class="spec-row">
+            <dt>Current version</dt>
+            <dd id="drawer-version" class="tabular-data"></dd>
+          </div>
+          <div class="spec-row">
+            <dt>Published date</dt>
+            <dd id="drawer-published" class="tabular-data"></dd>
+          </div>
+        </dl>
+
+        <div class="drawer-section">
+          <h3 class="subsection-heading">Reviewer note</h3>
+          <p id="drawer-reviewer-note" class="reviewer-note-full"></p>
+        </div>
+
+        <div class="drawer-primary-download">
+          <a id="drawer-download-latest" class="btn btn-primary" href="#">Download latest PDF</a>
+        </div>
+
+        <div class="drawer-section">
+          <h3 class="subsection-heading">Revision history</h3>
+          <div id="drawer-versions-status" class="meta-summary" hidden></div>
+          <ul id="drawer-versions-list" class="version-list"></ul>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

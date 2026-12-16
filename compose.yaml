@@ -1,0 +1,138 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      REVIEW_DB_NAME: ${REVIEW_DB_NAME:-review_db}
+      REVIEW_DB_USER: ${REVIEW_DB_USER:-review_user}
+      REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?REVIEW_DB_PASSWORD must be set in .env}
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-catalog_user}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD must be set in .env}
+    volumes:
+      # For EC2 EBS persistence later, swap this named volume for an EBS bind mount (e.g., /mnt/examvault/postgres:/var/lib/postgresql/data)
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  document-service:
+    build:
+      context: ./document-service
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      STORAGE_DIR: /app/data/objects
+      DOCUMENT_SERVICE_PORT: "8003"
+    volumes:
+      # For EC2 EBS persistence later, swap this named volume for an EBS bind mount (e.g., /mnt/examvault/objects:/app/data/objects)
+      - document_data:/app/data/objects
+    networks:
+      - backend-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  catalog-service:
+    build:
+      context: ./catalog-service
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      CATALOG_DB_HOST: postgres
+      CATALOG_DB_PORT: "5432"
+      CATALOG_DB_NAME: ${CATALOG_DB_NAME:-catalog_db}
+      CATALOG_DB_USER: ${CATALOG_DB_USER:-catalog_user}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?CATALOG_DB_PASSWORD must be set in .env}
+      DOCUMENT_SERVICE_URL: http://document-service:8003
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN must be set in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      document-service:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8002/api/catalog/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  submission-review-service:
+    build:
+      context: ./submission-review-service
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      REVIEW_DB_HOST: postgres
+      REVIEW_DB_PORT: "5432"
+      REVIEW_DB_NAME: ${REVIEW_DB_NAME:-review_db}
+      REVIEW_DB_USER: ${REVIEW_DB_USER:-review_user}
+      REVIEW_DB_PASSWORD: ${REVIEW_DB_PASSWORD:?REVIEW_DB_PASSWORD must be set in .env}
+      DOCUMENT_SERVICE_URL: http://document-service:8003
+      CATALOG_SERVICE_URL: http://catalog-service:8002
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?INTERNAL_API_TOKEN must be set in .env}
+      REVIEWER_PASSCODE: ${REVIEWER_PASSCODE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      document-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+    networks:
+      - frontend-net
+      - backend-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8001/api/submissions/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      catalog-service:
+        condition: service_healthy
+      submission-review-service:
+        condition: service_healthy
+    networks:
+      - frontend-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+networks:
+  frontend-net:
+    driver: bridge
+  backend-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  document_data:
