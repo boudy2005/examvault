@@ -1,0 +1,21 @@
+# Environment & secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local object storage & runtime data
+data/
+
+# OS metadata files
+.DS_Store
+Thumbs.db
