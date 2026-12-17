@@ -1,11 +1,22 @@
-# ExamVault: Cloud-Native Moderated Past Exam Archive on AWS IaaS
+# ExamVault — Containerized Cloud Application on AWS
 
-**Course:** CSE363 Cloud Computing — Milestone C Final Technical Report  
-**Institution:** Alamein International University (AIU), Faculty of Computer Science & Engineering  
-**Date:** December 17, 2026  
-**Repository:** `https://github.com/boudy2005/examvault`  
-**Live AWS Environment:** Account `645450316037` | Region `us-east-1` (`us-east-1a`) | Host `i-07b1500b8edda7c5a` (Active HTTP `http://44.193.199.209` | Initial launch IP `44.203.235.247`)
+**University:** Alamein International University — Faculty of Computer Science & Engineering  
+**Course:** CSE363 — Cloud Computing (Fall 2026)  
+**Repository:** https://github.com/boudy2005/examvault  
+**Submission Date:** December 2026  
 
+## Team Members
+
+| # | Full Name | AIU Student ID | Lead Role |
+| :-: | :--- | :--- | :--- |
+| 1 | [Abdelrahman Mahmoud Hassan] | [23102366] | Solution Architect / Researcher |
+| 2 | [Ahmed Elgohary] | [23101549] | AWS Compute & Networking |
+| 3 | [Emad Zaki] | [23101580] | Identity & Storage |
+| 4 | [Abdelrahman Mahmoud Gamal] | [23101578] | Docker & Deployment |
+| 5 | [Abdelrahman Emadeldin] | [23101893] | Automation & Cost |
+| 6 | [Khaled Mohamed Hamdy] | [23101890] | Testing & Documentation |
+
+---
 ---
 
 ## Section 1: Introduction
