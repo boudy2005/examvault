@@ -1,0 +1,17 @@
+# AWS EC2 + EBS Compose override for ExamVault
+# Maps persistent PostgreSQL data and versioned PDF objects onto the dedicated
+# ext4-formatted Amazon EBS volume mounted at /mnt/examvault-pgdata, keeping
+# the base compose.yaml portable for local Docker Desktop development.
+#
+# Usage on EC2 (with APP_PORT=80 set in .env):
+#   docker compose -f compose.yaml -f compose.aws.yaml up --build -d
+
+services:
+  postgres:
+    volumes:
+      - /mnt/examvault-pgdata/pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+  document-service:
+    volumes:
+      - /mnt/examvault-pgdata/objects:/app/data/objects

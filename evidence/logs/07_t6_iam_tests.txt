@@ -1,0 +1,55 @@
+ubuntu@ip-10-0-1-143:~$ aws --version
+aws-cli/2.44.2 Python/3.14.10 Linux/7.0.0-1021-aws exe/x86_64.ubuntu.26
+
+ubuntu@ip-10-0-1-143:~$ aws sts get-caller-identity
+{
+    "UserId": "AROAZMR6WHECSH4ZXYAL7:i-07b1500b8edda7c5a",
+    "Account": "645450316037",
+    "Arn": "arn:aws:sts::645450316037:assumed-role/LabRole/i-07b1500b8edda7c5a"
+}
+
+ubuntu@ip-10-0-1-143:~$ aws ec2 describe-instances --instance-ids i-07b1500b8edda7c5a --region us-east-1 --query "Reservations[0].Instances[0].{Id:InstanceId,Type:InstanceType,State:State.Name,Profile:IamInstanceProfile.Arn}"
+{
+    "Id": "i-07b1500b8edda7c5a",
+    "Type": "t3.micro",
+    "State": "running",
+    "Profile": "arn:aws:iam::645450316037:instance-profile/LabInstanceProfile"
+}
+
+ubuntu@ip-10-0-1-143:~$ aws iam list-attached-role-policies --role-name LabRole || true
+{
+    "AttachedPolicies": [
+        {
+            "PolicyName": "c234022a5883450l19193738t1w645450316037-VocLabPolicy1-bviRZv6NJSAO",
+            "PolicyArn": "arn:aws:iam::645450316037:policy/c234022a5883450l19193738t1w645450316037-VocLabPolicy1-bviRZv6NJSAO"
+        },
+        {
+            "PolicyName": "c234022a5883450l19193738t1w645450316037-VocLabPolicy3-uXU5PZM5qUGV",
+            "PolicyArn": "arn:aws:iam::645450316037:policy/c234022a5883450l19193738t1w645450316037-VocLabPolicy3-uXU5PZM5qUGV"
+        },
+        {
+            "PolicyName": "c234022a5883450l19193738t1w645450316037-VocLabPolicy2-o8J6IToBDyqI",
+            "PolicyArn": "arn:aws:iam::645450316037:policy/c234022a5883450l19193738t1w645450316037-VocLabPolicy2-o8J6IToBDyqI"
+        },
+        {
+            "PolicyName": "AmazonSSMManagedInstanceCore",
+            "PolicyArn": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+        },
+        {
+            "PolicyName": "AmazonEKSClusterPolicy",
+            "PolicyArn": "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+        },
+        {
+            "PolicyName": "AmazonEC2ContainerRegistryReadOnly",
+            "PolicyArn": "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+        },
+        {
+            "PolicyName": "AmazonEKSWorkerNodePolicy",
+            "PolicyArn": "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+        }
+    ]
+}
+
+ubuntu@ip-10-0-1-143:~$ aws iam create-user --user-name examvault-denied-test || true
+
+aws: [ERROR]: An error occurred (AccessDenied) when calling the CreateUser operation: User: arn:aws:sts::645450316037:assumed-role/LabRole/i-07b1500b8edda7c5a is not authorized to perform: iam:CreateUser on resource: arn:aws:iam::645450316037:user/examvault-denied-test because no identity-based policy allows the iam:CreateUser action. Go to https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/authorization-details/1riw7p6ck4v2c5v0u881hradl for complete details, or call the GetRequestAuthorizationDetails API with the following authorization id: 1riw7p6ck4v2c5v0u881hradl

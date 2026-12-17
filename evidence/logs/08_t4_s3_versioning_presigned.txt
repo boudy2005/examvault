@@ -1,0 +1,114 @@
+ubuntu@ip-10-0-1-143:~$ BUCKET="examvault-archive-645450316037"
+ubuntu@ip-10-0-1-143:~$ aws s3api create-bucket --bucket "$BUCKET" --region us-east-1
+{
+    "Location": "/examvault-archive-645450316037",
+    "BucketArn": "arn:aws:s3:::examvault-archive-645450316037"
+}
+
+ubuntu@ip-10-0-1-143:~$ aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+ubuntu@ip-10-0-1-143:~$ aws s3api get-public-access-block --bucket "$BUCKET"
+{
+    "PublicAccessBlockConfiguration": {
+        "BlockPublicAcls": true,
+        "IgnorePublicAcls": true,
+        "BlockPublicPolicy": true,
+        "RestrictPublicBuckets": true
+    }
+}
+
+ubuntu@ip-10-0-1-143:~$ aws s3api put-bucket-versioning --bucket "$BUCKET" --versioning-configuration Status=Enabled
+ubuntu@ip-10-0-1-143:~$ aws s3api get-bucket-versioning --bucket "$BUCKET"
+{
+    "Status": "Enabled"
+}
+
+ubuntu@ip-10-0-1-143:~$ aws s3api put-object --bucket "$BUCKET" --key backups/examvault_catalog_export.txt --body /tmp/export_v1.txt
+{
+    "ETag": "\"78bd184406997484adeb870f56bf4993\"",
+    "ChecksumCRC64NVME": "4RniE0OZc+8=",
+    "ChecksumType": "FULL_OBJECT",
+    "ServerSideEncryption": "AES256",
+    "VersionId": "FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur"
+}
+
+ubuntu@ip-10-0-1-143:~$ aws s3api put-object --bucket "$BUCKET" --key backups/examvault_catalog_export.txt --body /tmp/export_v2.txt
+{
+    "ETag": "\"1af79ebbe9e77eb5674ccd9fb1601b83\"",
+    "ChecksumCRC64NVME": "z7SpTTTc4Qc=",
+    "ChecksumType": "FULL_OBJECT",
+    "ServerSideEncryption": "AES256",
+    "VersionId": "QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86"
+}
+
+ubuntu@ip-10-0-1-143:~$ aws s3api list-object-versions --bucket "$BUCKET" --prefix backups/examvault_catalog_export.txt --query "Versions[*].{Key:Key,VersionId:VersionId,IsLatest:IsLatest,Size:Size,LastModified:LastModified}"
+[
+    {
+        "Key": "backups/examvault_catalog_export.txt",
+        "VersionId": "QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86",
+        "IsLatest": true,
+        "Size": 548,
+        "LastModified": "2026-12-17T14:33:37+00:00"
+    },
+    {
+        "Key": "backups/examvault_catalog_export.txt",
+        "VersionId": "FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur",
+        "IsLatest": false,
+        "Size": 457,
+        "LastModified": "2026-12-17T14:33:35+00:00"
+    }
+]
+
+ubuntu@ip-10-0-1-143:~$ aws s3api get-object --bucket "$BUCKET" --key backups/examvault_catalog_export.txt --version-id "FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur" /tmp/restored_v1.txt
+{
+    "AcceptRanges": "bytes",
+    "LastModified": "2026-12-17T14:33:35+00:00",
+    "ContentLength": 457,
+    "ETag": "\"78bd184406997484adeb870f56bf4993\"",
+    "ChecksumCRC64NVME": "4RniE0OZc+8=",
+    "ChecksumType": "FULL_OBJECT",
+    "VersionId": "FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur",
+    "ContentType": "binary/octet-stream",
+    "ServerSideEncryption": "AES256",
+    "Metadata": {}
+}
+
+ubuntu@ip-10-0-1-143:~$ cat /tmp/restored_v1.txt && echo '--- diff v1 vs v2 ---' && (diff -u /tmp/restored_v1.txt /tmp/export_v2.txt || true)
+ExamVault Catalog Export — Version 1 (Initial Snapshot)
+ExportedAtUTC: 2026-12-17T14:33:33Z
+CatalogPayload: {"items":[{"submission_id":1,"course_code":"CSE363","semester":"Fall 2026","exam_type":"Midterm","display_title":"Cloud Computing Sample Midterm","object_key":"exams/3f49805b87154bf4aff94b875c5a3267.pdf","current_version":1,"reviewer_note":"Verified CSE363 Fall 2026 sample midterm exam.","published_at":"2026-12-17T14:23:40.215842Z"}],"total":1}
+--- diff v1 vs v2 ---
+--- /tmp/restored_v1.txt	2026-12-17 14:33:39.900147370 +0000
++++ /tmp/export_v2.txt	2026-12-17 14:33:33.626087511 +0000
+@@ -1,3 +1,4 @@
+ ExamVault Catalog Export — Version 1 (Initial Snapshot)
+ ExportedAtUTC: 2026-12-17T14:33:33Z
+ CatalogPayload: {"items":[{"submission_id":1,"course_code":"CSE363","semester":"Fall 2026","exam_type":"Midterm","display_title":"Cloud Computing Sample Midterm","object_key":"exams/3f49805b87154bf4aff94b875c5a3267.pdf","current_version":1,"reviewer_note":"Verified CSE363 Fall 2026 sample midterm exam.","published_at":"2026-12-17T14:23:40.215842Z"}],"total":1}
++RevisionNote: Version 2 — Verified EBS + S3 disaster-recovery audit checkpoint appended.
+
+ubuntu@ip-10-0-1-143:~$ curl -s -D - -o /dev/null "https://examvault-archive-645450316037.s3.us-east-1.amazonaws.com/backups/examvault_catalog_export.txt"
+HTTP/1.1 403 Forbidden
+x-amz-request-id: 3AMR7W8J657AD1W2
+x-amz-id-2: AKG2Fq+7J6BO6eoKHdaxH4kYjPKfWFRA0ivjhaOXUm4FfR6d17AlspgnpvseiKWUzwEUXaRy+88N0twyMFH+WMicCxSy/3Ly
+Date: Thu, 17 Dec 2026 14:37:05 GMT
+Content-Type: application/xml
+Server: AmazonS3
+Transfer-Encoding: chunked
+
+
+ubuntu@ip-10-0-1-143:~$ URL=$(aws s3 presign "s3://examvault-archive-645450316037/backups/examvault_catalog_export.txt" --expires-in 900 --region us-east-1)
+Presigned URL (redacted): https://examvault-archive-645450316037.s3.us-east-1.amazonaws.com/backups/examvault_catalog_export.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=REDACTED_ROLE_CREDENTIAL&X-Amz-Date=20261217T143706Z&X-Amz-Expires=900&X-Amz-SignedHeaders=host&X-Amz-Security-Token=REDACTED_STS_TOKEN&X-Amz-Signature=REDACTED_HEX_SIGNATURE
+
+ubuntu@ip-10-0-1-143:~$ curl -s -D - -o /dev/null "$URL"
+HTTP/1.1 200 OK
+x-amz-request-id: F4NN9ETGNT517EF2
+x-amz-id-2: xxWFH01XofaI5b7QmhrrqecKTog+28V3T99+SdkxAzdFXq8SDWFBo7EmJUQpS2JRKCGMzbh/LPrp4WO4phk2zy38BqsrBzU0
+Content-Length: 548
+Accept-Ranges: bytes
+Date: Thu, 17 Dec 2026 14:37:06 GMT
+Server: AmazonS3
+Last-Modified: Thu, 17 Dec 2026 14:33:37 GMT
+ETag: "1af79ebbe9e77eb5674ccd9fb1601b83"
+x-amz-version-id: QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86
+Content-Type: binary/octet-stream
+x-amz-server-side-encryption: AES256
+

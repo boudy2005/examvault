@@ -3,6 +3,19 @@
 .env.*
 !.env.example
 
+# SSH keys, TLS certificates & AWS CLI / temporary credential artifacts
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+awscliv2.zip
+.aws/
+credentials
+credentials.json
+*.credentials
+secrets.*
+
 # Python bytecode & caches
 __pycache__/
 *.py[cod]
@@ -16,6 +29,8 @@ venv/
 # Local object storage & runtime data
 data/
 
-# OS metadata files
+# OS & editor metadata files
 .DS_Store
 Thumbs.db
+*.bak
+*.tmp

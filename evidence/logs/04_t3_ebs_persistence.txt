@@ -1,0 +1,94 @@
+ubuntu@ip-10-0-1-143:~/examvault$ docker compose down && docker compose up -d && sleep 20 && docker compose ps
+ Container examvault-frontend-1  Stopping
+ Container examvault-frontend-1  Stopped
+ Container examvault-frontend-1  Removing
+ Container examvault-frontend-1  Removed
+ Container examvault-submission-review-service-1  Stopping
+ Container examvault-submission-review-service-1  Stopped
+ Container examvault-submission-review-service-1  Removing
+ Container examvault-submission-review-service-1  Removed
+ Container examvault-catalog-service-1  Stopping
+ Container examvault-catalog-service-1  Stopped
+ Container examvault-catalog-service-1  Removing
+ Container examvault-catalog-service-1  Removed
+ Container examvault-document-service-1  Stopping
+ Container examvault-postgres-1  Stopping
+ Container examvault-postgres-1  Stopped
+ Container examvault-postgres-1  Removing
+ Container examvault-postgres-1  Removed
+ Container examvault-document-service-1  Stopped
+ Container examvault-document-service-1  Removing
+ Container examvault-document-service-1  Removed
+ Network examvault_frontend-net  Removing
+ Network examvault_backend-net  Removing
+ Network examvault_frontend-net  Removed
+ Network examvault_backend-net  Removed
+ Network examvault_frontend-net  Creating
+ Network examvault_frontend-net  Created
+ Network examvault_backend-net  Creating
+ Network examvault_backend-net  Created
+ Container examvault-postgres-1  Creating
+ Container examvault-document-service-1  Creating
+ Container examvault-document-service-1  Created
+ Container examvault-postgres-1  Created
+ Container examvault-catalog-service-1  Creating
+ Container examvault-catalog-service-1  Created
+ Container examvault-submission-review-service-1  Creating
+ Container examvault-submission-review-service-1  Created
+ Container examvault-frontend-1  Creating
+ Container examvault-frontend-1  Created
+ Container examvault-document-service-1  Starting
+ Container examvault-postgres-1  Starting
+ Container examvault-document-service-1  Started
+ Container examvault-postgres-1  Started
+ Container examvault-document-service-1  Waiting
+ Container examvault-postgres-1  Waiting
+ Container examvault-document-service-1  Healthy
+ Container examvault-postgres-1  Healthy
+ Container examvault-catalog-service-1  Starting
+ Container examvault-catalog-service-1  Started
+ Container examvault-document-service-1  Waiting
+ Container examvault-catalog-service-1  Waiting
+ Container examvault-postgres-1  Waiting
+ Container examvault-document-service-1  Healthy
+ Container examvault-postgres-1  Healthy
+ Container examvault-catalog-service-1  Healthy
+ Container examvault-submission-review-service-1  Starting
+ Container examvault-submission-review-service-1  Started
+ Container examvault-catalog-service-1  Waiting
+ Container examvault-submission-review-service-1  Waiting
+ Container examvault-catalog-service-1  Healthy
+ Container examvault-submission-review-service-1  Healthy
+ Container examvault-frontend-1  Starting
+ Container examvault-frontend-1  Started
+NAME                                    IMAGE                                 COMMAND                  SERVICE                     CREATED          STATUS                    PORTS
+examvault-catalog-service-1             examvault-catalog-service             "uvicorn main:app --…"   catalog-service             38 seconds ago   Up 32 seconds (healthy)   8002/tcp
+examvault-document-service-1            examvault-document-service            "uvicorn main:app --…"   document-service            38 seconds ago   Up 38 seconds (healthy)   8003/tcp
+examvault-frontend-1                    examvault-frontend                    "/docker-entrypoint.…"   frontend                    38 seconds ago   Up 20 seconds (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
+examvault-postgres-1                    postgres:16-alpine                    "docker-entrypoint.s…"   postgres                    38 seconds ago   Up 38 seconds (healthy)   5432/tcp
+examvault-submission-review-service-1   examvault-submission-review-service   "uvicorn main:app --…"   submission-review-service   38 seconds ago   Up 26 seconds (healthy)   8001/tcp
+
+ubuntu@ip-10-0-1-143:~/examvault$ sudo ls -la /mnt/examvault-pgdata/pgdata | head -n 10
+total 136
+drwx------ 19 70   root  4096 Dec 17 14:28 .
+drwxr-xr-x  5 root root  4096 Dec 17 13:57 ..
+-rw-------  1 70   70       3 Dec 17 13:58 PG_VERSION
+drwx------  7 70   70    4096 Dec 17 13:58 base
+drwx------  2 70   70    4096 Dec 17 14:28 global
+drwx------  2 70   70    4096 Dec 17 13:58 pg_commit_ts
+drwx------  2 70   70    4096 Dec 17 13:58 pg_dynshmem
+-rw-------  1 70   70    5743 Dec 17 13:58 pg_hba.conf
+-rw-------  1 70   70    2640 Dec 17 13:58 pg_ident.conf
+
+ubuntu@ip-10-0-1-143:~/examvault$ ls -la /mnt/examvault-pgdata/objects && ls -la /mnt/examvault-pgdata/objects/exams
+total 12
+drwxrwxrwx 3 root   root   4096 Dec 17 14:23 .
+drwxr-xr-x 5 root   root   4096 Dec 17 13:57 ..
+drwxr-xr-x 3 ubuntu ubuntu 4096 Dec 17 14:23 exams
+total 12
+drwxr-xr-x 3 ubuntu ubuntu 4096 Dec 17 14:23 .
+drwxrwxrwx 3 root   root   4096 Dec 17 14:23 ..
+drwxr-xr-x 2 ubuntu ubuntu 4096 Dec 17 14:23 3f49805b87154bf4aff94b875c5a3267
+
+ubuntu@ip-10-0-1-143:~/examvault$ curl -s http://127.0.0.1/api/catalog/exams
+{"items":[{"submission_id":1,"course_code":"CSE363","semester":"Fall 2026","exam_type":"Midterm","display_title":"Cloud Computing Sample Midterm","object_key":"exams/3f49805b87154bf4aff94b875c5a3267.pdf","current_version":1,"reviewer_note":"Verified CSE363 Fall 2026 sample midterm exam.","published_at":"2026-12-17T14:23:40.215842Z"}],"total":1}
