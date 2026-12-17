@@ -1,19 +1,20 @@
+PS C:\Users\abdel\examvault> ssh ubuntu@44.193.199.209 "lsblk && df -h / /mnt/examvault-pgdata && tail -n 3 /etc/fstab && free -h && docker --version && docker compose version && git --version && cd ~/examvault && grep -n '/mnt/examvault-pgdata' compose.yaml"
 ubuntu@ip-10-0-1-143:~$ lsblk
 NAME         MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
 loop0          7:0    0 28.4M  1 loop /snap/amazon-ssm-agent/13349
-loop1          7:1    0   74M  1 loop /snap/core22/3177
-loop2          7:2    0 32.5M  1 loop /snap/snapd/28332
+loop1          7:1    0 32.5M  1 loop /snap/snapd/28332
+loop2          7:2    0   74M  1 loop /snap/core22/3177
 nvme0n1      259:0    0   16G  0 disk 
-├─nvme0n1p1  259:1    0 14.9G  0 part /
-├─nvme0n1p13 259:2    0 1023M  0 part /boot
-├─nvme0n1p14 259:3    0    4M  0 part 
-└─nvme0n1p15 259:4    0  106M  0 part /boot/efi
-nvme1n1      259:5    0   10G  0 disk /mnt/examvault-pgdata
+├─nvme0n1p1  259:2    0 14.9G  0 part /
+├─nvme0n1p13 259:3    0 1023M  0 part /boot
+├─nvme0n1p14 259:4    0    4M  0 part 
+└─nvme0n1p15 259:5    0  106M  0 part /boot/efi
+nvme1n1      259:1    0   10G  0 disk /mnt/examvault-pgdata
 
 ubuntu@ip-10-0-1-143:~$ df -h / /mnt/examvault-pgdata
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root        15G  5.6G  8.9G  39% /
-/dev/nvme1n1    9.8G   72M  9.2G   1% /mnt/examvault-pgdata
+/dev/root        15G  5.9G  8.6G  41% /
+/dev/nvme1n1    9.8G   73M  9.2G   1% /mnt/examvault-pgdata
 
 ubuntu@ip-10-0-1-143:~$ tail -n 3 /etc/fstab
 LABEL=UEFI	/boot/efi	vfat	umask=0077	0 1
@@ -22,14 +23,14 @@ UUID=a8240718-2fe5-448e-a51e-71ae86b68918 /mnt/examvault-pgdata ext4 defaults,no
 
 ubuntu@ip-10-0-1-143:~$ free -h
                total        used        free      shared  buff/cache   available
-Mem:           908Mi       563Mi        56Mi        19Mi       436Mi       344Mi
-Swap:          2.0Gi       129Mi       1.9Gi
+Mem:           908Mi       552Mi        76Mi        17Mi       408Mi       356Mi
+Swap:          2.0Gi        25Mi       2.0Gi
 
 ubuntu@ip-10-0-1-143:~$ docker --version && docker compose version && git --version
 Docker version 29.1.3, build 29.1.3-0ubuntu4.1
 Docker Compose version 2.40.3+ds1-0ubuntu1
 git version 2.53.0
 
-ubuntu@ip-10-0-1-143:~$ cd ~/examvault && grep -n "/mnt/examvault-pgdata" compose.yaml
+ubuntu@ip-10-0-1-143:~$ cd ~/examvault && grep -n '/mnt/examvault-pgdata' compose.yaml
 18:      - /mnt/examvault-pgdata/pgdata:/var/lib/postgresql/data
 39:      - /mnt/examvault-pgdata/objects:/app/data/objects

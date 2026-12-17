@@ -1,19 +1,5 @@
-ubuntu@ip-10-0-1-143:~/examvault$ ls -la scripts/ compose.aws.yaml
--rw-rw-r-- 1 ubuntu ubuntu 645 Dec 17 14:35 compose.aws.yaml
-
-scripts/:
-total 24
-drwxrwxr-x 2 ubuntu ubuntu 4096 Dec 17 14:35 .
-drwxrwxr-x 9 ubuntu docker 4096 Dec 17 14:35 ..
--rwxrwxr-x 1 ubuntu ubuntu 7269 Dec 17 14:35 aws_ops_check.sh
--rwxrwxr-x 1 ubuntu ubuntu 5175 Dec 17 14:35 backup_to_s3.sh
-
-ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/backup_to_s3.sh --presign --redact-presign
-{
-    "BucketArn": "arn:aws:s3:::examvault-archive-645450316037",
-    "BucketRegion": "us-east-1",
-    "AccessPointAlias": false
-}
+PS C:\Users\abdel\examvault> ssh ubuntu@44.193.199.209 "cd ~/examvault && ./scripts/backup_to_s3.sh && ./scripts/aws_ops_check.sh && echo EXIT_CODE=\$?"
+ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/backup_to_s3.sh && ./scripts/aws_ops_check.sh && echo EXIT_CODE=$?
 [1/4] Dumping isolated PostgreSQL databases from 'examvault-postgres-1'...
 [2/4] Exporting verified exam catalog JSON from 'http://127.0.0.1/api/catalog/exams'...
 [3/4] Uploading backups to private versioned bucket s3://examvault-archive-645450316037/backups/...
@@ -23,20 +9,17 @@ ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/backup_to_s3.sh --presign --redact-p
 +----------+------------------------------------------+----------------------------+-------+------------------------------------+
 | IsLatest |                   Key                    |       LastModified         | Size  |             VersionId              |
 +----------+------------------------------------------+----------------------------+-------+------------------------------------+
-|  True    |  backups/examvault_catalog_export.json   |  2026-12-17T14:35:53+00:00 |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
+|  True    |  backups/examvault_catalog_export.json   |  2026-12-17T18:12:39+00:00 |  409  |  N9gNupQU.uHhhiX0XJwBzf0u.ycyac5l  |
+|  False   |  backups/examvault_catalog_export.json   |  2026-12-17T18:10:45+00:00 |  409  |  kRWfkToraj9VsqYWOhueMgTaIz1YSi6G  |
+|  False   |  backups/examvault_catalog_export.json   |  2026-12-17T14:35:53+00:00 |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
 |  True    |  backups/examvault_catalog_export.txt    |  2026-12-17T14:33:37+00:00 |  548  |  QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86  |
 |  False   |  backups/examvault_catalog_export.txt    |  2026-12-17T14:33:35+00:00 |  457  |  FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur  |
-|  True    |  backups/examvault_postgres_dump.sql.gz  |  2026-12-17T14:35:52+00:00 |  1463 |  Wg28KLw10zzgx7AVr8Ckd5sjhLEs4PZ6  |
+|  True    |  backups/examvault_postgres_dump.sql.gz  |  2026-12-17T18:12:38+00:00 |  1463 |  pO4kyBwubHKe6CfovEDxn.H8kiYfAEBQ  |
 +----------+------------------------------------------+----------------------------+-------+------------------------------------+
-
-Presigned Catalog Export URL (TTL 900s):
-https://examvault-archive-645450316037.s3.us-east-1.amazonaws.com/backups/examvault_catalog_export.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=REDACTED_ROLE_CREDENTIAL&X-Amz-Date=20261217T143554Z&X-Amz-Expires=900&X-Amz-SignedHeaders=host&X-Amz-Security-Token=REDACTED_STS_TOKEN&X-Amz-Signature=REDACTED_HEX_SIGNATURE
-[SUCCESS] Backup completed at 2026-12-17T14:35:49Z.
-
-ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/aws_ops_check.sh && echo "EXIT_CODE=$?"
+[SUCCESS] Backup completed at 2026-12-17T18:12:36Z.
 ========================================================================
  ExamVault AWS Operations & Security Verification
- Timestamp (UTC): 2026-12-17T14:35:54Z | Region: us-east-1
+ Timestamp (UTC): 2026-12-17T18:12:39Z | Region: us-east-1
 ========================================================================
 
 [1/4] Checking IAM Instance Profile / STS Caller Identity...
@@ -51,7 +34,7 @@ ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/aws_ops_check.sh && echo "EXIT_CODE=
 |  AZ         |  us-east-1a           |
 |  InstanceId |  i-07b1500b8edda7c5a  |
 |  PrivateIP  |  10.0.1.143           |
-|  PublicIP   |  44.203.235.247       |
+|  PublicIP   |  44.193.199.209       |
 |  State      |  running              |
 |  Type       |  t3.micro             |
 +-------------+-----------------------+
@@ -82,11 +65,6 @@ ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/aws_ops_check.sh && echo "EXIT_CODE=
       [PASS] Persistent EBS volume is attached (in-use) and snapshot inventory retrieved.
 
 [4/4] Checking Amazon S3 Bucket (examvault-archive-645450316037)...
-{
-    "BucketArn": "arn:aws:s3:::examvault-archive-645450316037",
-    "BucketRegion": "us-east-1",
-    "AccessPointAlias": false
-}
       PublicAccessBlockConfiguration: {
     "BlockPublicAcls": true,
     "IgnorePublicAcls": true,
@@ -95,16 +73,17 @@ ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/aws_ops_check.sh && echo "EXIT_CODE=
 }
       Bucket Versioning Status: Enabled
       Latest S3 Object Versions under 'backups/':
----------------------------------------------------------------------------------------------------------------------------------
-|                                                      ListObjectVersions                                                       |
-+----------+------------------------------------------+----------------------------+-------+------------------------------------+
-| IsLatest |                   Key                    |       LastModified         | Size  |             VersionId              |
-+----------+------------------------------------------+----------------------------+-------+------------------------------------+
-|  True    |  backups/examvault_catalog_export.json   |  2026-12-17T14:35:53+00:00 |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
-|  True    |  backups/examvault_catalog_export.txt    |  2026-12-17T14:33:37+00:00 |  548  |  QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86  |
-|  False   |  backups/examvault_catalog_export.txt    |  2026-12-17T14:33:35+00:00 |  457  |  FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur  |
-|  True    |  backups/examvault_postgres_dump.sql.gz  |  2026-12-17T14:35:52+00:00 |  1463 |  Wg28KLw10zzgx7AVr8Ckd5sjhLEs4PZ6  |
-+----------+------------------------------------------+----------------------------+-------+------------------------------------+
+--------------------------------------------------------------------------------------------------------------------------------
+|                                                      ListObjectVersions                                                      |
++----------+-----------------------------------------+----------------------------+-------+------------------------------------+
+| IsLatest |                   Key                   |       LastModified         | Size  |             VersionId              |
++----------+-----------------------------------------+----------------------------+-------+------------------------------------+
+|  True    |  backups/examvault_catalog_export.json  |  2026-12-17T18:12:39+00:00 |  409  |  N9gNupQU.uHhhiX0XJwBzf0u.ycyac5l  |
+|  False   |  backups/examvault_catalog_export.json  |  2026-12-17T18:10:45+00:00 |  409  |  kRWfkToraj9VsqYWOhueMgTaIz1YSi6G  |
+|  False   |  backups/examvault_catalog_export.json  |  2026-12-17T14:35:53+00:00 |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
+|  True    |  backups/examvault_catalog_export.txt   |  2026-12-17T14:33:37+00:00 |  548  |  QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86  |
+|  False   |  backups/examvault_catalog_export.txt   |  2026-12-17T14:33:35+00:00 |  457  |  FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur  |
++----------+-----------------------------------------+----------------------------+-------+------------------------------------+
       [PASS] S3 Block Public Access and Versioning verified.
 
 ========================================================================

@@ -4,7 +4,7 @@
 **Institution:** Alamein International University (AIU), Faculty of Computer Science & Engineering  
 **Date:** December 17, 2026  
 **Repository:** `https://github.com/boudy2005/examvault`  
-**Live AWS Environment:** Account `645450316037` | Region `us-east-1` (`us-east-1a`) | Host `i-07b1500b8edda7c5a` (`http://44.203.235.247`)
+**Live AWS Environment:** Account `645450316037` | Region `us-east-1` (`us-east-1a`) | Host `i-07b1500b8edda7c5a` (Active HTTP `http://44.193.199.209` | Initial launch IP `44.203.235.247`)
 
 ---
 
@@ -67,14 +67,14 @@ ExamVault enforces defense-in-depth across two distinct network layers:
 ## Section 3: Implementation
 
 ### 3.1 Amazon VPC & Security Group Configuration
-- **VPC:** `examvault-vpc` (`vpc-07d687d25097d9170`, CIDR `10.0.0.0/16`, DNS hostnames/resolution enabled) — *Evidence:* `aws_01_vpc_resource_map.png`.
+- **VPC:** `examvault-vpc` (`vpc-07d687d25097d9170`, CIDR `10.0.0.0/16`, DNS hostnames/resolution enabled) — *Evidence:* `evidence/screenshots/aws_01_vpc_resource_map.png`.
 - **Subnets & Route Tables:**
-  - Public Subnet `subnet-04f3c7ccfe4b3cfd2` (`10.0.1.0/24`, `us-east-1a`) associated with `rtb-0fb0d8e250a156665` (`0.0.0.0/0 -> igw-0bbae0c9dc76ecb65`) — *Evidence:* `aws_02_public_route_table.png`.
-  - Private Subnet `examvault-subnet-private1-us-east-1a` (`10.0.2.0/24`, `us-east-1a`) associated with `rtb-0c604e7e5b56ac680` (`10.0.0.0/16 -> local` only; zero internet or NAT route) — *Evidence:* `aws_02b_private_route_table.png`.
-- **Security Group:** `examvault-ec2-sg` (`sg-03874531fd5e462fe`) allowing inbound `TCP 80` (`0.0.0.0/0`) and `TCP 22` (operator `/32` IP); all internal ports (`5432`, `8001`, `8002`, `8003`) closed — *Evidence:* `aws_03_security_group.png`, `evidence/screenshots/aws_11_t6_network_security.png`.
+  - Public Subnet `subnet-04f3c7ccfe4b3cfd2` (`10.0.1.0/24`, `us-east-1a`) associated with `rtb-0fb0d8e250a156665` (`0.0.0.0/0 -> igw-0bbae0c9dc76ecb65`) — *Evidence:* `evidence/screenshots/aws_02a_public_route_table.png`.
+  - Private Subnet `examvault-subnet-private1-us-east-1a` (`10.0.2.0/24`, `us-east-1a`) associated with `rtb-0c604e7e5b56ac680` (`10.0.0.0/16 -> local` only; zero internet or NAT route) — *Evidence:* `evidence/screenshots/aws_02b_private_route_table.png`.
+- **Security Group:** `examvault-ec2-sg` (`sg-03874531fd5e462fe`) allowing inbound `TCP 80` (`0.0.0.0/0`) and `TCP 22` (operator `/32` IP); all internal ports (`5432`, `8001`, `8002`, `8003`) closed — *Evidence:* `evidence/screenshots/aws_03_security_group_inbound.png`, `evidence/screenshots/aws_11_t6_network_security.png`.
 
 ### 3.2 Amazon EC2 Host & Runtime Setup
-- **Instance:** `examvault-ec2` (`i-07b1500b8edda7c5a`), `t3.micro` (2 vCPUs, 1 GiB physical RAM / `908 MiB` kernel-visible RAM), Ubuntu 26.04.1 LTS (`x86_64`), Public IP `44.203.235.247`, Private IP `10.0.1.143`, 16 GiB `gp3` root volume (`vol-01c5468d9d71c3f9d`) — *Evidence:* `aws_04_ec2_instance.png`.
+- **Instance:** `examvault-ec2` (`i-07b1500b8edda7c5a`), `t3.micro` (2 vCPUs, 1 GiB physical RAM / `908 MiB` kernel-visible RAM), Ubuntu 26.04.1 LTS (`x86_64`), active post-restart Public IP `44.193.199.209` (initial deployment Public IP `44.203.235.247`), Private IP `10.0.1.143`, 16 GiB `gp3` root volume (`vol-01c5468d9d71c3f9d`) — *Evidence:* `evidence/screenshots/aws_04_ec2_instance_details.png`.
 - **Memory Safety & Swap:** Configured a persistent `2.0 GiB` `/swapfile` in `/etc/fstab` alongside Docker `29.1.3` and Docker Compose `2.40.3`, ensuring transient build spikes never trigger the Linux OOM killer while runtime containers consume only `92.3 MiB`–`182.1 MiB` of RAM — *Evidence:* `evidence/logs/01_ebs_mount_and_docker_env.txt`, `evidence/screenshots/aws_06_ebs_and_docker_setup.png`.
 
 ### 3.3 AWS IAM Access Control & Learner Lab Constraint Matrix
@@ -91,9 +91,9 @@ Because AWS Academy Learner Lab restricts `iam:CreateRole`, `iam:CreatePolicy`, 
 > **Production Least-Privilege Note:** Outside Learner Lab, `LabRole` (which carries broad Vocational Lab policies `VocLabPolicy1..3`) would be replaced by a dedicated `ExamVaultEC2BackupRole` scoped strictly to `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, and `s3:ListBucketVersions` on `arn:aws:s3:::examvault-archive-645450316037/*` plus condition-scoped `ec2:CreateSnapshot` on `vol-093777f2fb4f5b5a4`.
 
 ### 3.4 Amazon EBS Persistent Storage & Snapshot Recovery
-- **Persistent Mount:** `examvault-pgdata-ebs` (`vol-093777f2fb4f5b5a4`, 10 GiB `gp3`, `us-east-1a`, `/dev/nvme1n1`) is formatted `ext4` (`UUID=a8240718-2fe5-448e-a51e-71ae86b68918`) and mounted at `/mnt/examvault-pgdata` in `/etc/fstab` with `defaults,nofail 0 2` so EC2 boots safely even if the secondary volume is ever detached — *Evidence:* `aws_05_ebs_volume.png`, `evidence/logs/01_ebs_mount_and_docker_env.txt`.
+- **Persistent Mount & Systemd Boot Ordering:** `examvault-pgdata-ebs` (`vol-093777f2fb4f5b5a4`, 10 GiB `gp3`, `us-east-1a`, `/dev/nvme1n1`) is formatted `ext4` (`UUID=a8240718-2fe5-448e-a51e-71ae86b68918`) and mounted at `/mnt/examvault-pgdata` in `/etc/fstab` with `defaults,nofail 0 2` so EC2 boots safely even if the secondary volume is ever detached. To guarantee `docker.service` never starts containers before `/mnt/examvault-pgdata` is mounted across EC2 stop/start cycles, a systemd drop-in (`/etc/systemd/system/docker.service.d/wait-ebs.conf` setting `RequiresMountsFor=/mnt/examvault-pgdata`) enforces strict mount ordering — *Evidence:* `evidence/screenshots/aws_05_ebs_volume_attached.png`, `evidence/logs/01_ebs_mount_and_docker_env.txt`.
 - **Compose Bind-Mount Separation:** Base `compose.yaml` uses portable named volumes (`postgres_data`, `document_data`) for local developers, while `compose.aws.yaml` maps `/mnt/examvault-pgdata/pgdata:/var/lib/postgresql/data` and `/mnt/examvault-pgdata/objects:/app/data/objects` on EC2.
-- **Snapshot & Verified Read-Only Restore (T5):** Created snapshot `snap-01d39f072f7f4410b` (`100% completed`), restored temporary `gp3` volume `vol-0b3db963555f544ca` in `us-east-1a`, attached it as `/dev/sdg` (kernel `/dev/nvme2n1`), mounted it with `sudo mount -o ro,noload /dev/nvme2n1 /mnt/restore-test` (preventing `ext4` duplicate-UUID and journal-replay conflicts with live `/dev/nvme1n1`), confirmed both `pgdata/PG_VERSION` and `objects/exams/3f49805b87154bf4aff94b875c5a3267` existed, and immediately unmounted, detached, and deleted `vol-0b3db963555f544ca` — *Evidence:* `evidence/logs/09_t5_ebs_snapshot_restore.txt`, `evidence/screenshots/aws_14_t5_ebs_snapshot_restore.png`.
+- **Snapshot & Verified Read-Only Restore (T5):** Created snapshot `snap-01d39f072f7f4410b` (`100% completed`), restored temporary `gp3` volume `vol-0554319e14d5c42cc` in `us-east-1a`, attached it as `/dev/sdg` (kernel `/dev/nvme2n1`), mounted it with `sudo mount -o ro,noload /dev/nvme2n1 /mnt/restore-test` (preventing `ext4` duplicate-UUID and journal-replay conflicts with live `/dev/nvme1n1`), confirmed both `pgdata/PG_VERSION` and `objects/exams/3f49805b87154bf4aff94b875c5a3267` existed, and immediately unmounted, detached, and deleted `vol-0554319e14d5c42cc` — *Evidence:* `evidence/logs/09_t5_ebs_snapshot_restore.txt`, `evidence/screenshots/aws_14_t5_ebs_snapshot_restore.png`.
 
 ### 3.5 Amazon S3 Private Archive, Versioning & Presigned URLs
 - **Bucket Hardening:** Created `examvault-archive-645450316037` in `us-east-1`, enabled all four Block Public Access settings, and enabled Bucket Versioning (`Status: Enabled`) with default `AES256` server-side encryption.
@@ -165,7 +165,7 @@ Two reusable, credential-free Bash scripts (`set -euo pipefail`, CLI flag parsin
   - AWS Pricing, *Amazon EC2 On-Demand & Elastic Load Balancing / Fargate Pricing (`us-east-1`)*: `https://aws.amazon.com/ec2/pricing/on-demand/` and `https://aws.amazon.com/fargate/pricing/`
   - Docker Documentation, *Packet Filtering, Firewalls, and Custom Bridge Networks*: `https://docs.docker.com/engine/network/drivers/bridge/`
 - **Evidence:**
-  - `[Measured]` External PowerShell probes from outside AWS (`evidence/logs/06_t6_network_security.txt`) confirmed `44.203.235.247:80` succeeded (`TcpTestSucceeded: True`) while PostgreSQL (`44.203.235.247:5432`) and `catalog-service` (`44.203.235.247:8002`) both failed (`TcpTestSucceeded: False`). Inside EC2, `frontend` is excluded from `backend-net` and Nginx returns `403 Forbidden` on `/internal/*`.
+  - `[Measured]` External PowerShell probes from outside AWS (`evidence/logs/06_t6_network_security.txt`) confirmed `44.193.199.209:80` succeeded (`TcpTestSucceeded: True`) while PostgreSQL (`44.193.199.209:5432`) and `catalog-service` (`44.193.199.209:8002`) both failed (`TcpTestSucceeded: False`). Inside EC2, `frontend` is excluded from `backend-net` and Nginx returns `403 Forbidden` on `/internal/*`.
   - `[Measured]` All 5 containers run comfortably on a single `t3.micro` (`908 MiB` kernel RAM + `2.0 GiB` `/swapfile`), consuming `92.27 MiB` steady-state RAM and `182.13 MiB` post-upload active RAM (`evidence/logs/02_t2_containers_healthy.txt`, `03_r6_docker_measurements.txt`).
   - `[Estimated]` In `us-east-1`, a single `t3.micro` On-Demand instance costs `USD 0.0104 / hr` (`~USD 7.59 / month`), whereas adding a single Managed NAT Gateway (`USD 0.045 / hr ≈ USD 32.85 / month` before data fees) + a second `t3.micro` (`USD 7.59 / month`) increases monthly compute/network spend by **more than 5x** (`> USD 48 / month`), and an ALB (`~USD 16.43 / month` base) + 5 Fargate tasks similarly exceeds `USD 35–50 / month` while often hitting Learner Lab IAM role creation blocks (`ecsTaskExecutionRole`).
   - `[Opinion]` Provisioning `examvault-subnet-private1-us-east-1a` (`10.0.2.0/24`) with a strictly local route table (`rtb-0c604e7e5b56ac680`, `USD 0.00` idle cost) cleanly prepares the VPC topology for future RDS/private-DB expansion without burning student credits on an always-on NAT Gateway.
@@ -201,11 +201,11 @@ Two reusable, credential-free Bash scripts (`set -euo pipefail`, CLI flag parsin
 
 ### 5.1 Summary of Verification Suite (T1–T8)
 All eight verification scenarios passed on live AWS infrastructure on **2026-12-17** (complete command-by-command table in [`docs/test_evidence_log.md`](test_evidence_log.md)):
-- **T1 (Live End-to-End Browser Workflow — PASS):** Uploaded `CSE363_Sample_Midterm_2026.pdf` (`1,505 B`) at `http://44.203.235.247`, unlocked Reviewer Queue with `ExamVaultReview2026`, published submission `#1`, confirmed `1 verified exam` in Student Archive, and verified `1,505 B` PDF download (`aws_08_t1_live_app_published.png`).
+- **T1 (Live End-to-End Browser Workflow — PASS):** Uploaded `CSE363_Sample_Midterm_2026.pdf` (`1,505 B`) on the live EC2 deployment (initial IP `http://44.203.235.247`), unlocked Reviewer Queue with `ExamVaultReview2026`, published submission `#1`, confirmed `1 verified exam` in Student Archive, verified `1,505 B` PDF download, and re-verified the exact published `CSE363` exam live in Chrome on `http://44.193.199.209` after an EC2 stop/start cycle (`aws_08_t1_live_app_published.png`).
 - **T2 (Multi-Container Cooperation & Resource Budget — PASS):** Confirmed all 5 containers `(healthy)`, only `frontend` publishing `0.0.0.0:80->80/tcp`, `200 OK` cross-service HTTP logs, and `182.13 MiB` active (`92.27 MiB` steady-state) total RAM (`aws_07_t2_containers_healthy.png`).
 - **T3 (EBS Persistence Across Container Recreation — PASS):** Executed `docker compose down && docker compose up -d`; verified `pgdata/` and `objects/exams/3f49805b87154bf4aff94b875c5a3267` persisted on `/dev/nvme1n1`, and confirmed `/api/catalog/exams` and browser reload still returned `CSE363` submission `#1` (`aws_09_t3_ebs_persistence.png`).
 - **T4 (S3 Block Public Access, Versioning & Presigned URL — PASS):** Confirmed all 4 BPA flags `true` and `Versioning: Enabled` on `examvault-archive-645450316037`; stored v1 (`457 B`) and v2 (`548 B`), restored prior `VersionId` `FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur` intact, verified direct HTTPS returned `403 Forbidden`, and verified 900s presigned `GET` returned `200 OK` (`aws_13_t4_s3_versioning_presigned.png`).
-- **T5 (EBS Snapshot & Read-Only Volume Restore — PASS):** Created snapshot `snap-01d39f072f7f4410b` (`completed`), restored temp volume `vol-0b3db963555f544ca`, mounted `-o ro,noload`, verified PostgreSQL and PDF files, and immediately deleted `vol-0b3db963555f544ca` (`aws_14_t5_ebs_snapshot_restore.png`).
+- **T5 (EBS Snapshot & Read-Only Volume Restore — PASS):** Created snapshot `snap-01d39f072f7f4410b` (`completed`), restored temp volume `vol-0554319e14d5c42cc`, mounted `-o ro,noload`, verified PostgreSQL and PDF files, and immediately deleted `vol-0554319e14d5c42cc` (`aws_14_t5_ebs_snapshot_restore.png`).
 - **T6 (Network & IAM Access Boundaries — PASS):** External `Test-NetConnection` passed TCP `80` (`True`) and failed TCP `5432` and `8002` (`False`) (`aws_11_t6_network_security.png`). On EC2, `LabRole` STS identity succeeded on `ec2:DescribeInstances` and returned `AccessDenied` on `iam:CreateUser` (`aws_12_t6_iam_tests.png`).
 - **T7 (AWS CLI Multi-Service Automation — PASS):** Executed `scripts/backup_to_s3.sh` and `scripts/aws_ops_check.sh` across STS, EC2, EBS, and S3 with `EXIT_CODE=0` (`aws_15_t7_cli_script.png`).
 - **T8 (Operational Outage Diagnosis & Recovery — PASS):** Simulated backend crash, diagnosed via `docker compose ps -a`, `curl -i`, and `frontend` Nginx error logs, and restored `(healthy)` `200 OK` state (`aws_10_t8_failure_recovery.png`).
@@ -216,7 +216,7 @@ During **Test T8**, stopping `examvault-catalog-service-1` (`docker stop`) demon
 2. Because `frontend/nginx.conf` configures dynamic Docker DNS resolution (`resolver 127.0.0.11 valid=10s ipv6=off;` with variable-backed `proxy_pass $catalog_upstream`), once the 10-second DNS TTL expired, `GET /api/catalog/health` immediately failed fast with `HTTP/1.1 502 Bad Gateway` instead of crashing Nginx on startup, and `docker compose logs frontend` pinpointed the root cause: `catalog-service could not be resolved (2: Server failure)`.
 3. Running `docker start examvault-catalog-service-1` re-registered `catalog-service` on `frontend-net` and `backend-net`; within 15 seconds its `/api/catalog/health` probe verified `catalog_db` and `document-service` connectivity and transitioned back to `(healthy)` (`HTTP/1.1 200 OK`).
 
-During **Test T5**, attaching snapshot-restored volume `vol-0b3db963555f544ca` alongside live `/dev/nvme1n1` highlighted an important Linux block-storage subtlety: because an EBS snapshot is a block-level clone, `/dev/nvme2n1` had the exact same `ext4` UUID (`a8240718-2fe5-448e-a51e-71ae86b68918`) as live `/dev/nvme1n1` plus a dirty journal from the live online snapshot. Mounting with `-o ro,noload` prevented XFS/ext4 UUID collisions and skipped journal writes, allowing non-disruptive verification of `pgdata/PG_VERSION` and `objects/exams/3f49805b87154bf4aff94b875c5a3267` before detaching and deleting the temporary volume.
+During **Test T5**, attaching snapshot-restored volume `vol-0554319e14d5c42cc` alongside live `/dev/nvme1n1` highlighted an important Linux block-storage subtlety: because an EBS snapshot is a block-level clone, `/dev/nvme2n1` had the exact same `ext4` UUID (`a8240718-2fe5-448e-a51e-71ae86b68918`) as live `/dev/nvme1n1` plus a dirty journal from the live online snapshot. Mounting with `-o ro,noload` prevented XFS/ext4 UUID collisions and skipped journal writes, allowing non-disruptive verification of `pgdata/PG_VERSION` and `objects/exams/3f49805b87154bf4aff94b875c5a3267` before detaching and deleting the temporary volume.
 
 ### 5.3 Honest AWS Academy Learner Lab Limitations
 1. **IAM Role & Policy Creation Blocked:** Custom least-privilege roles cannot be created (`iam:CreateUser` / `iam:CreateRole` return `AccessDenied`), requiring reliance on `LabInstanceProfile` (`LabRole`), which grants broader permissions than a production-scoped backup role.
@@ -234,24 +234,24 @@ All rates below reflect official AWS `us-east-1` (N. Virginia) Linux On-Demand p
 | AWS Service & Resource | Provisioned Specification | `us-east-1` Unit Rate (USD) | Full Month (`730 hrs`) | 7-Day Demo Window (`168 hrs` / `0.23 mo`) | Cost-Control Status |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **Amazon EC2 (`examvault-ec2`)** | `1 x t3.micro` (Ubuntu Linux, On-Demand) | `USD 0.0104 / hr` | `USD 7.59` | `USD 1.75` | Minimal 2-vCPU / 1 GiB burstable instance |
-| **AWS Public IPv4 Address** | `1 x` In-use dynamic public IPv4 (`44.203.235.247`) | `USD 0.0050 / hr` | `USD 3.65` | `USD 0.84` | Charged by AWS since Feb 2024 for all public IPv4s |
+| **AWS Public IPv4 Address** | `1 x` In-use dynamic public IPv4 (`44.203.235.247` -> `44.193.199.209`) | `USD 0.0050 / hr` | `USD 3.65` | `USD 0.84` | Charged by AWS since Feb 2024 for all public IPv4s |
 | **Amazon EBS Root Volume** | `16 GiB gp3` (`vol-01c5468d9d71c3f9d`, 3000 IOPS) | `USD 0.0800 / GiB-mo` | `USD 1.28` | `USD 0.29` | `DeleteOnTermination=true` |
 | **Amazon EBS Data Volume** | `10 GiB gp3` (`vol-093777f2fb4f5b5a4`, 3000 IOPS) | `USD 0.0800 / GiB-mo` | `USD 0.80` | `USD 0.18` | Right-sized 10 GiB persistent DB + PDF volume |
 | **Amazon EBS Snapshot** | `snap-01d39f072f7f4410b` (`~0.1 GiB` occupied blocks; `10 GiB` max cap) | `USD 0.0500 / GiB-mo` | `USD 0.01` *(up to `0.50` full)* | `< USD 0.01` *(up to `0.12`)* | Incremental block billing (`72 MiB` used on disk) |
-| **Amazon EBS Temp Restore Vol** | `10 GiB gp3` (`vol-0b3db963555f544ca`, existed `< 3 min`) | `USD 0.0800 / GiB-mo` | `USD 0.00` *(deleted)* | `< USD 0.01` | **Deleted immediately** in Test T5 (`describe-volumes` verified) |
+| **Amazon EBS Temp Restore Vol** | `10 GiB gp3` (`vol-0554319e14d5c42cc`, existed `< 3 min`) | `USD 0.0800 / GiB-mo` | `USD 0.00` *(deleted)* | `< USD 0.01` | **Deleted immediately** in Test T5 (`describe-volumes` verified) |
 | **Amazon S3 (`examvault-archive-...`)** | `< 10 MiB` S3 Standard + `< 100` `PUT`/`GET` requests | `USD 0.0230 / GiB-mo` + `USD 0.005 / 1k PUT` | `< USD 0.01` | `< USD 0.01` | Versioned logical dumps & catalog exports |
 | **VPC, Subnets, Route Tables, IGW, SG** | `examvault-vpc` (`10.0.1.0/24` + `10.0.2.0/24`, **0 NAT GW**) | `USD 0.00` | `USD 0.00` | `USD 0.00` | Avoided Managed NAT Gateway (`USD 32.85/mo` saved!) |
 | **Estimated Total** | **Complete Live ExamVault Stack** | — | **`~USD 13.34 / month`** | **`~USD 3.07 / week`** | Fits comfortably inside Learner Lab credit budget |
 
 #### Critical Hidden-Charge Warnings
 1. **Managed NAT Gateways (`USD 0.045 / hr = USD 32.85 / month` + `USD 0.045 / GB`):** Never attach a NAT Gateway to `examvault-subnet-private1-us-east-1a` unless actively required; a single forgotten NAT Gateway costs ~2.5x the entire ExamVault stack.
-2. **Unattached EBS Volumes & Forgotten Snapshots:** EBS `gp3` volumes continue billing `USD 0.08 / GiB-month` even when an EC2 instance is `stopped` or when temporary restore volumes are left `available` (hence immediate deletion of `vol-0b3db963555f544ca` in T5).
+2. **Unattached EBS Volumes & Forgotten Snapshots:** EBS `gp3` volumes continue billing `USD 0.08 / GiB-month` even when an EC2 instance is `stopped` or when temporary restore volumes are left `available` (hence immediate deletion of `vol-0554319e14d5c42cc` in T5).
 3. **Public IPv4 & Elastic IP Charges (`USD 0.005 / hr`):** AWS bills `USD 0.005 / hr` (`USD 3.65 / month`) for *every* allocated public IPv4 address (whether in-use on EC2 or an idle unassociated Elastic IP). Stopping EC2 releases its dynamic public IPv4, whereas an unassociated Elastic IP keeps billing 24/7.
 4. **Versioned S3 Buckets:** Running `aws s3 rm` on a versioned bucket only inserts a `DeleteMarker` while continuing to bill for all historical `VersionId` objects until explicit version deletion or an S3 Lifecycle expiration rule is applied.
 
 ### 6.2 Tested Cleanup & Decommissioning Plan
 After final course demonstration and grading, execute this exact sequence to bring recurring AWS charges to **`USD 0.00`**:
-1. **Verify zero leftover restore volumes:** `aws ec2 describe-volumes --region us-east-1` (already tested in T5 after deleting `vol-0b3db963555f544ca`).
+1. **Verify zero leftover restore volumes:** `aws ec2 describe-volumes --region us-east-1` (already tested in T5 after deleting `vol-0554319e14d5c42cc`).
 2. **Purge all S3 object `Versions` and `DeleteMarkers`, then delete `examvault-archive-645450316037`:** Remove every `VersionId` via `aws s3api list-object-versions` + `delete-objects`, then run `aws s3api delete-bucket --bucket examvault-archive-645450316037`.
 3. **Delete EBS Snapshot:** `aws ec2 delete-snapshot --region us-east-1 --snapshot-id snap-01d39f072f7f4410b`.
 4. **Terminate EC2 & Delete Persistent EBS Volume:** `aws ec2 terminate-instances --instance-ids i-07b1500b8edda7c5a`, wait for termination (auto-deletes 16 GiB root volume `vol-01c5468d9d71c3f9d`), then run `aws ec2 delete-volume --volume-id vol-093777f2fb4f5b5a4`.
@@ -293,9 +293,9 @@ docker compose ps
 docker stats --no-stream
 
 # 3. External Security Group boundary checks (from external Windows PowerShell)
-Test-NetConnection 44.203.235.247 -Port 80     # TcpTestSucceeded : True
-Test-NetConnection 44.203.235.247 -Port 5432   # TcpTestSucceeded : False
-Test-NetConnection 44.203.235.247 -Port 8002   # TcpTestSucceeded : False
+Test-NetConnection 44.193.199.209 -Port 80     # TcpTestSucceeded : True
+Test-NetConnection 44.193.199.209 -Port 5432   # TcpTestSucceeded : False
+Test-NetConnection 44.193.199.209 -Port 8002   # TcpTestSucceeded : False
 
 # 4. IAM Instance Profile verification & pre-approved negative test
 aws sts get-caller-identity
@@ -319,20 +319,21 @@ sudo umount /mnt/restore-test && sudo rmdir /mnt/restore-test
 | Figure / Evidence ID | File Path / Location | Description |
 | :--- | :--- | :--- |
 | **Architecture Figure** | `docs/examvault_architecture.png` (`docs/architecture_diagram.mmd`) | End-to-end AWS VPC, EC2, Docker bridge segmentation, EBS, Snapshot, S3, and IAM diagram |
-| **`aws_01`** | Manual AWS Console Capture | `examvault-vpc` (`vpc-07d687d25097d9170`) Resource Map showing public/private subnets and IGW |
-| **`aws_02` / `aws_02b`** | Manual AWS Console Capture | Public (`rtb-0fb0d8e250a156665`) and Private (`rtb-0c604e7e5b56ac680`, local-only) Route Tables |
-| **`aws_03`** | Manual AWS Console Capture | `examvault-ec2-sg` (`sg-03874531fd5e462fe`) inbound TCP `80` and `/32` TCP `22` rules |
-| **`aws_04`** | Manual AWS Console Capture | `examvault-ec2` (`i-07b1500b8edda7c5a`, `t3.micro`, `LabInstanceProfile`) running in `us-east-1a` |
-| **`aws_05`** | Manual AWS Console Capture | `examvault-pgdata-ebs` (`vol-093777f2fb4f5b5a4`, 10 GiB `gp3`) attached to `i-07b1500b8edda7c5a` |
-| **`aws_06` + Log `01`** | `evidence/screenshots/aws_06_ebs_and_docker_setup.png`<br/>`evidence/logs/01_ebs_mount_and_docker_env.txt` | EC2 `lsblk`, `/mnt/examvault-pgdata` `df -h`, `/etc/fstab` UUID `nofail`, `2.0 GiB` swap, Docker versions |
-| **`aws_07` + Log `02` & `03`** | `evidence/screenshots/aws_07_t2_containers_healthy.png`<br/>`evidence/logs/02_t2_containers_healthy.txt`, `03_r6_docker_measurements.txt` | **T2 & R6:** All 5 containers `(healthy)`, single port `80`, RAM footprint (`182.1 MiB`), `1.7 GB -> 221 MB` build comparison |
-| **`aws_08`** | `evidence/screenshots/aws_08_t1_live_app_published.png` | **T1:** Live browser at `http://44.203.235.247` displaying `1 verified exam` (`CSE363` Midterm) after review & download |
+| **`aws_01`** | `evidence/screenshots/aws_01_vpc_resource_map.png` | AWS Console: `examvault-vpc` (`vpc-07d687d25097d9170`) Resource Map showing public/private subnets and IGW |
+| **`aws_02a`** | `evidence/screenshots/aws_02a_public_route_table.png` | AWS Console: Public Route Table (`rtb-0fb0d8e250a156665`) routing `0.0.0.0/0` to `igw-0bbae0c9dc76ecb65` |
+| **`aws_02b`** | `evidence/screenshots/aws_02b_private_route_table.png` | AWS Console: Private Route Table (`rtb-0c604e7e5b56ac680`) restricted to `10.0.0.0/16 -> local` only |
+| **`aws_03`** | `evidence/screenshots/aws_03_security_group_inbound.png` | AWS Console: `examvault-ec2-sg` (`sg-03874531fd5e462fe`) inbound TCP `80` and `/32` TCP `22` rules |
+| **`aws_04`** | `evidence/screenshots/aws_04_ec2_instance_details.png` | AWS Console: `examvault-ec2` (`i-07b1500b8edda7c5a`, `t3.micro`, `LabRole`) running `3/3 checks passed` |
+| **`aws_05`** | `evidence/screenshots/aws_05_ebs_volume_attached.png` | AWS Console: `examvault-pgdata-ebs` (`vol-093777f2fb4f5b5a4`, 10 GiB `gp3`) attached (`In-use`) on `i-07b1500b8edda7c5a` |
+| **`aws_06` + Log `01`** | `evidence/screenshots/aws_06_ebs_and_docker_setup.png`<br/>`evidence/logs/01_ebs_mount_and_docker_env.txt` | Native PowerShell SSH: EC2 `lsblk`, `/mnt/examvault-pgdata` `df -h`, `/etc/fstab` UUID `nofail`, `2.0 GiB` swap, Docker versions |
+| **`aws_07` + Log `02` & `03`** | `evidence/screenshots/aws_07_t2_containers_healthy.png`<br/>`evidence/logs/02_t2_containers_healthy.txt`, `03_r6_docker_measurements.txt` | **T2 & R6:** Native PowerShell SSH: All 5 containers `(healthy)`, single port `80`, RAM footprint, `1.7 GB -> 221 MB` build comparison |
+| **`aws_08`** | `evidence/screenshots/aws_08_t1_live_app_published.png` | **T1:** Live Google Chrome tab on `http://44.193.199.209` (persisted from `http://44.203.235.247`) displaying `1 verified exam` (`CSE363` Midterm) |
 | **`aws_09` + Log `04`** | `evidence/screenshots/aws_09_t3_ebs_persistence.png`<br/>`evidence/logs/04_t3_ebs_persistence.txt` | **T3:** Full `docker compose down && up -d` persistence proof across `/mnt/examvault-pgdata` and catalog API |
 | **`aws_10` + Log `05`** | `evidence/screenshots/aws_10_t8_failure_recovery.png`<br/>`evidence/logs/05_t8_failure_recovery.txt` | **T8:** Simulated `catalog-service` stop (`Exited (0)` -> `502 Bad Gateway` + Nginx log) and healthy recovery (`200 OK`) |
 | **`aws_11` + Log `06`** | `evidence/screenshots/aws_11_t6_network_security.png`<br/>`evidence/logs/06_t6_network_security.txt` | **T6 (Part 1):** External Windows PowerShell `Test-NetConnection` (`80: True`, `5432: False`, `8002: False`) |
 | **`aws_12` + Log `07`** | `evidence/screenshots/aws_12_t6_iam_tests.png`<br/>`evidence/logs/07_t6_iam_tests.txt` | **T6 (Part 2) / R3:** AWS CLI v2 `sts get-caller-identity` (`LabRole`), `ec2:DescribeInstances`, and `iam:CreateUser` `AccessDenied` |
 | **`aws_13` + Log `08`** | `evidence/screenshots/aws_13_t4_s3_versioning_presigned.png`<br/>`evidence/logs/08_t4_s3_versioning_presigned.txt` | **T4 / R5:** Private S3 bucket `examvault-archive-645450316037` BPA, Versioning, v1 restore, `403` direct vs `200 OK` presigned |
-| **`aws_14` + Log `09`** | `evidence/screenshots/aws_14_t5_ebs_snapshot_restore.png`<br/>`evidence/logs/09_t5_ebs_snapshot_restore.txt` | **T5 / R4:** Snapshot `snap-01d39f072f7f4410b`, temp volume `vol-0b3db963555f544ca` `ro,noload` check, and immediate deletion |
+| **`aws_14` + Log `09`** | `evidence/screenshots/aws_14_t5_ebs_snapshot_restore.png`<br/>`evidence/logs/09_t5_ebs_snapshot_restore.txt` | **T5 / R4:** Snapshot `snap-01d39f072f7f4410b`, temp volume `vol-0554319e14d5c42cc` `ro,noload` check, and immediate deletion |
 | **`aws_15` + Log `10`** | `evidence/screenshots/aws_15_t7_cli_script.png`<br/>`evidence/logs/10_t7_cli_script.txt` | **T7 / R7:** Execution of `scripts/backup_to_s3.sh` and `scripts/aws_ops_check.sh` (`EXIT_CODE=0`) |
 
 ---

@@ -1,18 +1,18 @@
-PS C:\Users\abdel\examvault> Test-NetConnection 44.203.235.247 -Port 80
-ComputerName     : 44.203.235.247
-RemoteAddress    : 44.203.235.247
+PS C:\Users\abdel\examvault> Test-NetConnection 44.193.199.209 -Port 80
+
+
+ComputerName     : 44.193.199.209
+RemoteAddress    : 44.193.199.209
 RemotePort       : 80
 InterfaceAlias   : Wi-Fi
 SourceAddress    : 192.168.1.145
 TcpTestSucceeded : True
 
-PS C:\Users\abdel\examvault> Test-NetConnection 44.203.235.247 -Port 5432
-WARNING: TCP connect to (44.203.235.247 : 5432) failed
-WARNING: Ping to 44.203.235.247 failed with status: TimedOut
+PS C:\Users\abdel\examvault> Test-NetConnection 44.193.199.209 -Port 5432
 
 
-ComputerName           : 44.203.235.247
-RemoteAddress          : 44.203.235.247
+ComputerName           : 44.193.199.209
+RemoteAddress          : 44.193.199.209
 RemotePort             : 5432
 InterfaceAlias         : Wi-Fi
 SourceAddress          : 192.168.1.145
@@ -20,13 +20,11 @@ PingSucceeded          : False
 PingReplyDetails (RTT) : 0 ms
 TcpTestSucceeded       : False
 
-PS C:\Users\abdel\examvault> Test-NetConnection 44.203.235.247 -Port 8002
-WARNING: TCP connect to (44.203.235.247 : 8002) failed
-WARNING: Ping to 44.203.235.247 failed with status: TimedOut
+PS C:\Users\abdel\examvault> Test-NetConnection 44.193.199.209 -Port 8002
 
 
-ComputerName           : 44.203.235.247
-RemoteAddress          : 44.203.235.247
+ComputerName           : 44.193.199.209
+RemoteAddress          : 44.193.199.209
 RemotePort             : 8002
 InterfaceAlias         : Wi-Fi
 SourceAddress          : 192.168.1.145

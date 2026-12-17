@@ -72,7 +72,7 @@ examvault/
 │       └── CSE363_Sample_Midterm_2026.pdf
 ├── evidence/
 │   ├── logs/                    # Raw command transcripts (01 through 10, secrets redacted)
-│   └── screenshots/             # Terminal & live browser verification screenshots (aws_06–aws_15)
+│   └── screenshots/             # AWS Console (aws_01–aws_05), live Chrome (aws_08), & native PowerShell screenshots (aws_06–aws_15)
 ├── compose.yaml                 # Portable base Docker Compose stack (named volumes, port 8080 default)
 ├── compose.aws.yaml             # AWS EC2 + EBS bind-mount override (/mnt/examvault-pgdata/*)
 ├── .env.example                 # Safe configuration template (copy to gitignored .env)
@@ -133,6 +133,11 @@ echo "UUID=$(sudo blkid -s UUID -o value /dev/nvme1n1) /mnt/examvault-pgdata ext
 sudo mount -a
 sudo mkdir -p /mnt/examvault-pgdata/pgdata /mnt/examvault-pgdata/objects
 sudo chown -R 1000:1000 /mnt/examvault-pgdata/objects
+
+# Ensure Docker always waits for the EBS volume mount on EC2 reboots:
+sudo mkdir -p /etc/systemd/system/docker.service.d
+printf "[Unit]\nRequiresMountsFor=/mnt/examvault-pgdata\n" | sudo tee /etc/systemd/system/docker.service.d/wait-ebs.conf
+sudo systemctl daemon-reload
 ```
 
 ### 2. Configure `.env` and Launch with `compose.aws.yaml`
@@ -180,6 +185,9 @@ Full results, timestamps, commands, and evidence pointers are recorded in [`docs
 
 ## Troubleshooting Guide
 
+- **`"This site can't be reached"` After Stopping/Starting EC2 in AWS Academy Learner Lab:**
+  1. **Dynamic IPv4 & HTTPS Link Trap:** Without an Elastic IP, stopping and starting EC2 assigns a new Public IPv4 (e.g., `44.203.235.247` -> `44.193.199.209`). In the AWS EC2 Console, clicking the **"open address"** link defaults to `https://` (closed TCP port `443`); always open **`http://<ACTIVE_EC2_IP>`** explicitly over HTTP port `80`.
+  2. **EBS Mount vs. Docker Boot Order:** Ensure `/etc/systemd/system/docker.service.d/wait-ebs.conf` sets `RequiresMountsFor=/mnt/examvault-pgdata` so `docker.service` never starts containers before `/dev/nvme1n1` is mounted.
 - **`502 Bad Gateway` or `504 Gateway Time-out` on `/api/catalog/*` or `/api/submissions/*`:**
   Check `docker compose ps -a` and `docker compose logs --tail 20 frontend`. Nginx resolves Docker DNS via `127.0.0.11 valid=10s`; if an upstream container stopped, restart it (`docker compose up -d`) and wait ~10–15 seconds for its healthcheck to pass.
 - **Mounting an EBS Snapshot Restore Volume on the Same EC2 Host Fails (`wrong fs type / duplicate UUID`):**
