@@ -4,6 +4,10 @@
 
 ExamVault is a containerized, security-segmented 5-service web application deployed on **AWS Infrastructure-as-a-Service (IaaS)** (`Amazon VPC`, `Amazon EC2`, `Amazon EBS`, `Amazon S3`, and `AWS IAM`). It provides university students and faculty/TA reviewers with a moderated academic archive where students submit past exam PDFs, reviewers inspect and approve submissions (or append corrected solution revisions under immutable object keys), and students search and download verified exam PDFs with full version history.
 
+### Milestone Documentation
+- **Milestone B (Technical Checkpoint — Docker, Compose, VPC/EC2 & EBS Foundation):** [`docs/Milestone_B.md`](docs/Milestone_B.md)
+- **Milestone C (Final Technical Report & T1–T8 Evidence):** [`docs/ExamVault_Technical_Report.md`](docs/ExamVault_Technical_Report.md) ([PDF](docs/ExamVault_Technical_Report.pdf)) · [`docs/test_evidence_log.md`](docs/test_evidence_log.md)
+
 ---
 
 ## Architecture Overview
@@ -64,6 +68,7 @@ examvault/
 │   ├── aws_ops_check.sh         # Multi-service AWS CLI verification (STS/IAM, EC2, EBS, S3)
 │   └── backup_to_s3.sh          # Logical PostgreSQL + catalog JSON backup to versioned S3 + presign
 ├── docs/
+│   ├── Milestone_B.md           # Milestone B technical checkpoint index & existing evidence links
 │   ├── ExamVault_Technical_Report.md
 │   ├── test_evidence_log.md     # Structured T1–T8 verification table
 │   ├── architecture_diagram.mmd # Mermaid source
