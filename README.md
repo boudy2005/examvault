@@ -8,6 +8,25 @@ ExamVault is a containerized, security-segmented 5-service web application deplo
 - **Milestone B (Technical Checkpoint — Docker, Compose, VPC/EC2 & EBS Foundation):** [`docs/Milestone_B.md`](docs/Milestone_B.md)
 - **Milestone C (Final Technical Report & T1–T8 Evidence):** [`docs/ExamVault_Technical_Report.md`](docs/ExamVault_Technical_Report.md) ([PDF](docs/ExamVault_Technical_Report.pdf)) · [`docs/test_evidence_log.md`](docs/test_evidence_log.md)
 
+### Bonus Work (AI Agent / MCP + Azure Second Cloud)
+- **Bonus 1 — AI Agent / MCP Server & Caddy HTTPS:** [`docs/Bonus_MCP_Agent.md`](docs/Bonus_MCP_Agent.md) (`mcp-service` exposing `search_exams`, `check_solution_status`, and `request_solution_review` over Streamable HTTP `/mcp` with per-client Bearer tokens, rate limiting, and automatic Let's Encrypt TLS)
+- **Bonus 2 — Azure Second-Cloud Deployment (Terraform IaC):** [`docs/Bonus_Azure_MultiCloud.md`](docs/Bonus_Azure_MultiCloud.md) · [`docs/azure_test_evidence.md`](docs/azure_test_evidence.md)
+- **AWS vs. Azure Engineering Comparison:** [`docs/azure_vs_aws.md`](docs/azure_vs_aws.md)
+
+**Compose Launch Matrix (Local / AWS+HTTPS / Azure+HTTPS):**
+```bash
+# Local development (HTTP on :8080, MCP on http://localhost:8080/mcp)
+docker compose up --build -d
+
+# AWS EC2 with EBS persistence + Caddy automatic HTTPS (*.sslip.io)
+./scripts/set_public_domain.sh
+docker compose -f compose.yaml -f compose.aws.yaml -f compose.https.yaml up --build -d
+
+# Azure VM with Managed Disk persistence + Caddy automatic HTTPS (*.cloudapp.azure.com)
+./scripts/set_public_domain.sh --domain <vm_fqdn>
+docker compose -f compose.yaml -f compose.azure.yaml -f compose.https.yaml up --build -d
+```
+
 ---
 
 ## Architecture Overview
@@ -55,21 +74,43 @@ examvault/
 │   ├── main.py
 │   ├── storage.py
 │   └── requirements.txt
+├── mcp-service/                 # Authenticated Streamable HTTP MCP server (port 8004, frontend-net only)
+│   ├── Dockerfile               # Multi-stage python:3.12-slim, non-root appuser
+│   ├── .dockerignore
+│   ├── auth.py                  # Constant-time per-client Bearer auth + sliding-window rate limiter
+│   ├── backend.py               # Async internal API bridge to catalog & submission services
+│   ├── config.py                # Fail-closed token and environment validation
+│   ├── server.py                # FastMCP 3 tools + /healthz + optional Gemini /agent/chat
+│   └── requirements.txt
+├── caddy/
+│   └── Caddyfile                # Automatic Let's Encrypt HTTPS reverse proxy -> frontend:80
 ├── frontend/                    # Static SPA + Nginx reverse proxy (port 80)
 │   ├── Dockerfile               # nginx:1.27-alpine
 │   ├── .dockerignore
-│   ├── nginx.conf               # Blocks /internal/* (403); proxies /api/submissions & /api/catalog
+│   ├── nginx.conf               # Blocks /internal/* (403); proxies /api/*, /mcp & /agent/*
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
 ├── db/
 │   └── init.sql                 # Idempotent PostgreSQL 16 role, DB & public-schema isolation script
+├── infra/
+│   └── azure/                   # Terraform IaC for Azure second cloud (VNet, NSG, B1s VM, Disk, Blob, RBAC)
 ├── scripts/
-│   └── aws_ops_check.sh         # 42-line 4-service AWS CLI check (STS/IAM, EC2, EBS, S3)
+│   ├── aws_ops_check.sh         # 42-line 4-service AWS CLI check (STS/IAM, EC2, EBS, S3)
+│   ├── set_public_domain.sh     # Auto-detects AWS/Azure IP or sets FQDN in .env for Caddy TLS
+│   ├── mcp_smoke_test.py        # End-to-end M1-M6 + rate-limit MCP verification script
+│   ├── backup_to_azure_blob.sh  # Managed Identity backup (separate DBs + PDFs + JSON + User-Delegation SAS)
+│   ├── azure_ops_check.sh       # Multi-resource Azure CLI operational & security audit
+│   └── azure_identity_deny_test.sh # Proves Azure Managed Identity least-privilege boundaries
 ├── docs/
 │   ├── Milestone_B.md           # Milestone B technical checkpoint index & existing evidence links
 │   ├── ExamVault_Technical_Report.md
 │   ├── test_evidence_log.md     # Structured T1–T8 verification table
+│   ├── Bonus_MCP_Agent.md       # Bonus 1 architecture, tools, token security & Gemini CLI guide
+│   ├── Bonus_Azure_MultiCloud.md # Bonus 2 Azure Terraform walkthrough, Z1-Z8 & cost analysis
+│   ├── azure_vs_aws.md          # Side-by-side AWS vs Azure comparison & engineering trade-offs
+│   ├── azure_test_evidence.md   # Z1-Z8 + M7 live Azure verification log
+│   ├── bonus_architecture.mmd   # Combined MCP + Multi-Cloud Mermaid architecture diagram
 │   ├── architecture_diagram.mmd # Mermaid source
 │   ├── examvault_architecture.png
 │   └── samples/
@@ -77,10 +118,12 @@ examvault/
 ├── evidence/
 │   ├── logs/                    # Raw command transcripts (01 through 10, secrets redacted)
 │   └── screenshots/             # AWS Console (aws_01–aws_05), live Chrome (aws_08), & native PowerShell screenshots (aws_06–aws_15)
-├── compose.yaml                 # Portable base Docker Compose stack (named volumes, port 8080 default)
+├── compose.yaml                 # Portable base Docker Compose stack (6 services, port 8080 default)
 ├── compose.aws.yaml             # AWS EC2 + EBS bind-mount override (/mnt/examvault-pgdata/*)
+├── compose.azure.yaml           # Azure VM + Managed Data Disk bind-mount override (/mnt/examvault-pgdata/*)
+├── compose.https.yaml           # Caddy automatic Let's Encrypt HTTPS override (ports 80 & 443)
 ├── .env.example                 # Safe configuration template (copy to gitignored .env)
-└── .gitignore                   # Blocks .env, *.pem, *.key, temporary credentials, and runtime data
+└── .gitignore                   # Blocks .env, *.pem, *.key, temporary credentials, Terraform state, and runtime data
 ```
 
 ---

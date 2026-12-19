@@ -1,0 +1,55 @@
+flowchart TB
+    subgraph Clients["External Clients & AI Agents"]
+        Browser["Students & Reviewers<br/>HTTPS :443"]
+        AIClient["Gemini CLI / MCP Inspector<br/>HTTPS :443 /mcp (Bearer Token)"]
+    end
+
+    subgraph Stack["Portable 7-Container ExamVault Stack (AWS EC2 or Azure VM)"]
+        subgraph Edge["frontend-net (Edge & AI Tier)"]
+            Caddy["caddy:2.11.9-alpine<br/>Ports 80 & 443 (Auto Let's Encrypt TLS)"]
+            Nginx["frontend (nginx:1.27-alpine)<br/>SPA + Reverse Proxy | Blocks /internal/* (403)"]
+            MCP["mcp-service (python:3.12-slim)<br/>:8004 | 3 MCP Tools | Bearer Auth + Rate Limit<br/>frontend-net ONLY (Zero DB/Doc Access)"]
+        end
+
+        subgraph APIs["Dual-Homed Services (frontend-net + backend-net)"]
+            Sub["submission-review-service (:8001)<br/>Submissions + review_requests + /internal/*"]
+            Cat["catalog-service (:8002)<br/>Verified Catalog + /internal/exams/*"]
+        end
+
+        subgraph DataTier["backend-net ONLY (Isolated Data Tier)"]
+            PG[("postgres:16-alpine (:5432)<br/>review_db & catalog_db")]
+            Doc["document-service (:8003)<br/>Immutable Versioned PDF Store"]
+        end
+    end
+
+    subgraph AWS["Cloud 1: AWS Learner Lab (us-east-1)"]
+        AWSDisk["10 GiB gp3 EBS (/mnt/examvault-pgdata) + Snapshots"]
+        AWSS3["Private Versioned S3 + LabRole (IMDSv2)"]
+        AWSDNS["Dynamic IPv4 + <dashed-ip>.sslip.io"]
+    end
+
+    subgraph Azure["Cloud 2: Microsoft Azure (eastus, Terraform IaC)"]
+        AzDisk["8 GiB StandardSSD_LRS Disk (/mnt/examvault-pgdata) + Snapshots"]
+        AzBlob["Private Versioned Blob (No Keys) + Managed Identity RBAC"]
+        AzDNS["Static Standard IP + *.eastus.cloudapp.azure.com"]
+    end
+
+    Browser --> Caddy
+    AIClient --> Caddy
+    Caddy --> Nginx
+    Nginx -->|"/mcp & /agent/*"| MCP
+    Nginx -->|"/api/submissions*"| Sub
+    Nginx -->|"/api/catalog*"| Cat
+    MCP -->|"GET /api/catalog/exams"| Cat
+    MCP -->|"X-Internal-Token"| Sub
+    Sub -->|"X-Internal-Token"| Cat
+    Sub --> PG
+    Cat --> PG
+    Sub --> Doc
+    Cat --> Doc
+    PG ==> AWSDisk
+    Doc ==> AWSDisk
+    PG ==> AzDisk
+    Doc ==> AzDisk
+    AWSDisk -.->|"AWS Console / aws s3api"| AWSS3
+    AzDisk -.->|"backup_to_azure_blob.sh"| AzBlob
