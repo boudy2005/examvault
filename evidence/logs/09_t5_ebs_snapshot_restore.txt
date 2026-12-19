@@ -1,40 +1,60 @@
-PS C:\Users\abdel\examvault> ssh ubuntu@44.193.199.209 "aws ec2 describe-snapshots --snapshot-ids snap-01d39f072f7f4410b && create-volume -> attach /dev/sdg -> mount -o ro,noload /mnt/restore-test -> verify pgdata & objects -> cleanup & describe-volumes"
-ubuntu@ip-10-0-1-143:~$ aws ec2 describe-snapshots --region us-east-1 --snapshot-ids snap-01d39f072f7f4410b --query 'Snapshots[0].{Id:SnapshotId,State:State,Size:VolumeSize,Progress:Progress}'
-{
-    "Id": "snap-01d39f072f7f4410b",
-    "State": "completed",
-    "Size": 10,
-    "Progress": "100%"
-}
+ExamVault — T5 / R4 EBS Snapshot Restore & Cleanup Log (Lab 3 AWS Console + SSH Terminal Workflow)
+Date: 2026-12-19 | Account: 645450316037 | Region: us-east-1 (us-east-1a) | Host: i-07b1500b8edda7c5a (44.198.190.109)
 
-ubuntu@ip-10-0-1-143:~$ RESTORE_VOL=$(aws ec2 create-volume --region us-east-1 --availability-zone us-east-1a --volume-type gp3 --snapshot-id snap-01d39f072f7f4410b --query VolumeId --output text)
-Created temp restore volume: vol-0554319e14d5c42cc (attaching as /dev/sdg...)
+[EC2 Console Step 1 — Lab 3 Task 6] Create Volume from Snapshot
+  Snapshot Selected : snap-01d39f072f7f4410b (examvault-pgdata-snap-1, Completed, 10 GiB)
+  Action            : Actions -> Create volume from snapshot (gp3, 10 GiB, us-east-1a, Tag Name=Restored Volume)
+  Created Temp Vol  : vol-09df5464b0d35a083 (reached Available)
+  Evidence          : evidence/screenshots/aws_14a_ebs_create_volume_from_snapshot.png
+
+[EC2 Console Step 2 — Lab 3 Task 6] Attach Restored Volume to EC2
+  Action            : Volumes -> Restored Volume (vol-09df5464b0d35a083) -> Actions -> Attach volume
+  Target            : i-07b1500b8edda7c5a (examvault-ec2) | Device: /dev/sdg (Nitro OS: /dev/nvme2n1)
+  Status            : In-use
+  Evidence          : evidence/screenshots/aws_14b_ebs_restored_volume_attached.png
+
+[Native Windows PowerShell SSH Step 3 — Linux Mount, Verify & Unmount]
+PS C:\Users\abdel\examvault> ssh -o StrictHostKeyChecking=accept-new ubuntu@44.198.190.109 "lsblk; sudo mount -o ro,noload /dev/nvme2n1 /mnt/restore-test; ls pgdata objects; sudo umount /mnt/restore-test"
+ubuntu@ip-10-0-1-143:~$ lsblk
+NAME         MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+loop0          7:0    0 28.4M  1 loop /snap/amazon-ssm-agent/13349
+loop1          7:1    0   74M  1 loop /snap/core22/3177
+loop2          7:2    0 32.5M  1 loop /snap/snapd/28332
+nvme0n1      259:0    0   16G  0 disk
+├─nvme0n1p1  259:2    0 14.9G  0 part /
+├─nvme0n1p13 259:3    0 1023M  0 part /boot
+├─nvme0n1p14 259:4    0    4M  0 part
+└─nvme0n1p15 259:5    0  106M  0 part /boot/efi
+nvme1n1      259:1    0   10G  0 disk /mnt/examvault-pgdata
+nvme2n1      259:6    0   10G  0 disk
+
 ubuntu@ip-10-0-1-143:~$ sudo mkdir -p /mnt/restore-test && sudo mount -o ro,noload /dev/nvme2n1 /mnt/restore-test
-ubuntu@ip-10-0-1-143:~$ sudo ls -la /mnt/restore-test/pgdata | head -n 6 && ls -la /mnt/restore-test/objects
+
+ubuntu@ip-10-0-1-143:~$ sudo ls -la /mnt/restore-test/pgdata | head -n 8 && ls -la /mnt/restore-test/objects
 total 136
 drwx------ 19 70   root  4096 Dec 17 14:28 .
 drwxr-xr-x  5 root root  4096 Dec 17 13:57 ..
 -rw-------  1 70   70       3 Dec 17 13:58 PG_VERSION
 drwx------  7 70   70    4096 Dec 17 13:58 base
 drwx------  2 70   70    4096 Dec 17 14:29 global
+drwx------  2 70   70    4096 Dec 17 13:58 pg_commit_ts
+drwx------  2 70   70    4096 Dec 17 13:58 pg_dynshmem
 total 12
 drwxrwxrwx 3 root   root   4096 Dec 17 14:23 .
 drwxr-xr-x 5 root   root   4096 Dec 17 13:57 ..
 drwxr-xr-x 3 ubuntu ubuntu 4096 Dec 17 14:23 exams
 
-ubuntu@ip-10-0-1-143:~$ sudo umount /mnt/restore-test && sudo rmdir /mnt/restore-test && aws ec2 detach-volume --volume-id vol-0554319e14d5c42cc && aws ec2 delete-volume --volume-id vol-0554319e14d5c42cc
-Deleted temporary volume vol-0554319e14d5c42cc.
+ubuntu@ip-10-0-1-143:~$ sudo umount /mnt/restore-test && sudo rmdir /mnt/restore-test && echo RESTORE_VERIFY_OK
+RESTORE_VERIFY_OK
+  Evidence          : evidence/screenshots/aws_14c_ebs_restore_mount_terminal.png
 
-ubuntu@ip-10-0-1-143:~$ aws ec2 describe-volumes --region us-east-1 --query 'Volumes[*].{Id:VolumeId,Size:Size,State:State}'
-[
-    {
-        "Id": "vol-093777f2fb4f5b5a4",
-        "Size": 10,
-        "State": "in-use"
-    },
-    {
-        "Id": "vol-01c5468d9d71c3f9d",
-        "Size": 16,
-        "State": "in-use"
-    }
-]
+[EC2 Console Step 4 — Mandatory Cost-Safe Cleanup]
+  Action            : Volumes -> ONLY vol-09df5464b0d35a083 -> Detach volume -> wait Available -> Delete volume
+  Console Banner    : Successfully deleted volume vol-09df5464b0d35a083.
+  Remaining Volumes : Volumes (2) — ONLY live In-use volumes remain:
+    - vol-093777f2fb4f5b5a4 (examvault-pgdata-ebs) | 10 GiB | gp3 | in-use
+    - vol-01c5468d9d71c3f9d (root OS volume)       | 16 GiB | gp3 | in-use
+  CLI Double-Check  : aws ec2 describe-volumes --region us-east-1 confirmed only the 2 live in-use volumes remain.
+  Evidence          : evidence/screenshots/aws_14d_ebs_cleanup_verified.png
+
+Note: "-o ro,noload" mounts the cloned volume read-only without journal replay because Ubuntu Nitro sees the same ext4 UUID as live /dev/nvme1n1.

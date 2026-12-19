@@ -1,55 +1,39 @@
-PS C:\Users\abdel\examvault> ssh ubuntu@44.193.199.209 "aws s3api get-public-access-block/get-bucket-versioning/list-object-versions --bucket examvault-archive-645450316037 && curl -I https://examvault-archive-645450316037.s3.us-east-1.amazonaws.com/backups/examvault_catalog_export.txt && presign-check"
-ubuntu@ip-10-0-1-143:~$ aws s3api get-public-access-block --bucket examvault-archive-645450316037
-{
-    "PublicAccessBlockConfiguration": {
-        "BlockPublicAcls": true,
-        "IgnorePublicAcls": true,
-        "BlockPublicPolicy": true,
-        "RestrictPublicBuckets": true
-    }
-}
+ExamVault — T4 / R5 Amazon S3 Verification Log (Lab 4 AWS Management Console Workflow)
+Date: 2026-12-19 | Account: 645450316037 | Region: us-east-1
+Bucket: examvault-archive-645450316037
 
-ubuntu@ip-10-0-1-143:~$ aws s3api get-bucket-versioning --bucket examvault-archive-645450316037
-{
-    "Status": "Enabled"
-}
+Step 1 — Permissions Tab (Block Public Access)
+  Console Path : Amazon S3 -> Buckets -> examvault-archive-645450316037 -> Permissions
+  Status       : Block all public access = On (all 4 individual protections checked)
+  Evidence     : evidence/screenshots/aws_13a_s3_permissions_bpa.png
 
-ubuntu@ip-10-0-1-143:~$ aws s3api list-object-versions --bucket examvault-archive-645450316037 --prefix backups/examvault_catalog_export.txt --query 'Versions[*].{Key:Key,VersionId:VersionId,IsLatest:IsLatest,LastModified:LastModified}'
-[
-    {
-        "Key": "backups/examvault_catalog_export.txt",
-        "VersionId": "QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86",
-        "IsLatest": true,
-        "LastModified": "2026-12-17T14:33:37+00:00"
-    },
-    {
-        "Key": "backups/examvault_catalog_export.txt",
-        "VersionId": "FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur",
-        "IsLatest": false,
-        "LastModified": "2026-12-17T14:33:35+00:00"
-    }
-]
+Step 2 — Properties Tab (Bucket Versioning)
+  Console Path : Amazon S3 -> Buckets -> examvault-archive-645450316037 -> Properties
+  Status       : Bucket Versioning · Enabled (MFA delete · Disabled)
 
-ubuntu@ip-10-0-1-143:~$ curl -I -s https://examvault-archive-645450316037.s3.us-east-1.amazonaws.com/backups/examvault_catalog_export.txt
-HTTP/1.1 403 Forbidden
-Server: AmazonS3
-x-amz-request-id: SFHRFRXTBXW2C2X8
-x-amz-id-2: 3nFVcsRF2rfNxfVGwKwaDJejJMd0XAj7OyYraNzJbV61cYsLtmDhzQyIPZUdQBgdnfjxCkun53w=
-Content-Type: application/xml
-Transfer-Encoding: chunked
-Date: Thu, 17 Dec 2026 18:09:46 GMT
+Step 3 — Objects Tab -> backups/ -> Toggle "Show versions" ON
+  Console Path : Amazon S3 -> Buckets -> examvault-archive-645450316037 -> Objects -> backups/
+  Visible Object Versions (8 total):
+    - examvault_catalog_export.json (latest) : 409.0 B | VersionId: N9gNupQU.uHhhiX0XJwBzf0u.ycyac5l
+    - examvault_catalog_export.json (prior)  : 409.0 B | VersionId: kRWfkToraj9VsqYWOhueMgTaIz1YSi6G
+    - examvault_catalog_export.json (prior)  : 409.0 B | VersionId: ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ
+    - examvault_catalog_export.txt  (v2)     : 548.0 B | VersionId: QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86
+    - examvault_catalog_export.txt  (v1)     : 457.0 B | VersionId: FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur
+    - examvault_postgres_dump.sql.gz (3 versions)
+  Evidence     : evidence/screenshots/aws_13b_s3_show_versions.png
 
-ubuntu@ip-10-0-1-143:~$ URL=$(aws s3 presign s3://examvault-archive-645450316037/backups/examvault_catalog_export.txt --expires-in 900 --region us-east-1) && echo 'Presigned URL generated (900s expiry, token redacted)' && curl -s -D - -o /dev/null "$URL"
-Presigned URL generated (900s expiry, token redacted)
-HTTP/1.1 200 OK
-x-amz-request-id: SFHV71NR05CPZJFW
-x-amz-id-2: jETH72rGJotP4fqjqXsbt9eWqFq197kTxg4tY8nq8VDwTKD5RhTqVs0Y8Vxgjm17gSRzsdNUQ4I=
-Content-Length: 548
-Accept-Ranges: bytes
-Date: Thu, 17 Dec 2026 18:09:47 GMT
-Server: AmazonS3
-Last-Modified: Thu, 17 Dec 2026 14:33:37 GMT
-ETag: "1af79ebbe9e77eb5674ccd9fb1601b83"
-x-amz-version-id: QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86
-Content-Type: binary/octet-stream
-x-amz-server-side-encryption: AES256
+Step 4 — Direct Unauthenticated Object URL Check (Blocked)
+  URL Tested   : https://examvault-archive-645450316037.s3.us-east-1.amazonaws.com/backups/examvault_catalog_export.txt
+  Result       : HTTP 403 XML <Error><Code>AccessDenied</Code><Message>Access Denied</Message>...</Error>
+  Evidence     : evidence/screenshots/aws_13c_s3_direct_access_denied.png
+
+Step 5 — Lab 4 Presigned URL Sharing (AWS Console Actions -> Share with a presigned URL)
+  Action       : Selected backups/examvault_catalog_export.txt -> Actions -> Share with a presigned URL (15 minutes)
+  Banner       : A presigned URL for "examvault_catalog_export.txt" has been created and copied to your clipboard.
+  Evidence     : evidence/screenshots/aws_13d_s3_presigned_created.png (zero signature/token exposed)
+  Inline Load  : Opened backups/examvault_catalog_export.json (Content-Type: application/json) via Console Open presigned link
+  Result       : Loaded JSON catalog payload cleanly in browser ({"exported_at_utc":"2026-12-17T18:12:36Z",...,"total":1})
+  Evidence     : evidence/screenshots/aws_13e_s3_presigned_loaded.png (viewport-only; zero address bar / zero X-Amz tokens)
+
+Security Note: Zero raw presigned URLs, X-Amz-Signature values, or X-Amz-Security-Token values are recorded in this log or any screenshot.
+Note: Prior CLI baseline verified on 2026-12-17 confirmed AES256 SSE, v1 restoration via VersionId, direct 403 Forbidden, and 900s presigned GET 200 OK.

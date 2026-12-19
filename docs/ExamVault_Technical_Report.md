@@ -3,7 +3,7 @@
 **University:** Alamein International University — Faculty of Computer Science & Engineering  
 **Course:** CSE363 — Cloud Computing (Fall 2026) — Milestone C Final Technical Report  
 **Repository:** https://github.com/boudy2005/examvault  
-**Live AWS Environment:** Account `645450316037` | Region `us-east-1` (`us-east-1a`) | Host `i-07b1500b8edda7c5a` (`ami-0bea84de378110048`) | Dynamic IPv4 `44.203.235.247` -> `44.193.199.209` -> `34.239.251.251` (`2026-12-19`)  
+**Live AWS Environment:** Account `645450316037` | Region `us-east-1` (`us-east-1a`) | Host `i-07b1500b8edda7c5a` (`ami-0bea84de378110048`) | Dynamic IPv4 `44.203.235.247` -> `44.193.199.209` -> `34.239.251.251` -> `44.198.190.109` (`2026-12-19`)  
 **Submission Date:** December 17, 2026
 
 ## Team Members
@@ -64,7 +64,7 @@ Two end-to-end workflows drive the platform:
 
 ### 3.1 VPC, Networking & EC2 Host (`aws_01`–`aws_04`, `aws_06`)
 - **Network Topology:** `examvault-vpc` (`vpc-07d687d25097d9170`, `10.0.0.0/16`) hosts public subnet `subnet-04f3c7ccfe4b3cfd2` (`10.0.1.0/24`, `rtb-0fb0d8e250a156665`) and local-only private subnet `subnet-0d89d190af72dbdd7` (`10.0.2.0/24`, `rtb-0c604e7e5b56ac680`), protected by `examvault-ec2-sg` (`sg-03874531fd5e462fe`) — *Evidence:* `evidence/screenshots/aws_01_vpc_resource_map.png`, `aws_02a_public_route_table.png`, `aws_02b_private_route_table.png`, `aws_03_security_group_inbound.png`.
-- **Compute Host:** `examvault-ec2` (`i-07b1500b8edda7c5a`, `t3.micro`, Ubuntu 26.04.1 LTS, AMI `ami-0bea84de378110048`, `908 MiB` kernel RAM + `2.0 GiB` `/swapfile` OOM cushion, 16 GiB `gp3` root `vol-01c5468d9d71c3f9d`, Private IP `10.0.1.143`, Public IPv4 rotated `44.203.235.247` -> `44.193.199.209` -> `34.239.251.251`) runs native Ubuntu `docker.io` (`29.1.3`) + `docker-compose-v2` (`2.40.3`) (not upstream `docker-ce`/`docker-compose-plugin`) — *Evidence:* `aws_04_ec2_instance_details.png`, `aws_06_ebs_and_docker_setup.png`.
+- **Compute Host:** `examvault-ec2` (`i-07b1500b8edda7c5a`, `t3.micro`, Ubuntu 26.04.1 LTS, AMI `ami-0bea84de378110048`, `908 MiB` kernel RAM + `2.0 GiB` `/swapfile` OOM cushion, 16 GiB `gp3` root `vol-01c5468d9d71c3f9d`, Private IP `10.0.1.143`, Public IPv4 rotated `44.203.235.247` -> `44.193.199.209` -> `34.239.251.251` -> `44.198.190.109`) runs native Ubuntu `docker.io` (`29.1.3`) + `docker-compose-v2` (`2.40.3`) (not upstream `docker-ce`/`docker-compose-plugin`) — *Evidence:* `aws_04_ec2_instance_details.png`, `aws_06_ebs_and_docker_setup.png`.
 
 ### 3.2 IAM Access Control & Permission Matrix (`aws_12`)
 Like **Lab 1**, IAM separates **Users** (human identities) from **Roles** (assumable identities) using explicit `Allow`/`Deny` policies. AWS Academy Learner Lab blocks creating IAM users/roles/policies, so per CSE363 Section 11, ExamVault attaches **`LabInstanceProfile` (`LabRole`)** to EC2 instead of storing static keys on disk, and proves an `Allow` (`ec2:DescribeInstances`) and `Deny` (`aws iam create-user` -> `AccessDenied`).
@@ -73,11 +73,11 @@ Like **Lab 1**, IAM separates **Users** (human identities) from **Roles** (assum
 | :--- | :--- | :--- | :--- | :--- |
 | **Team Operators** (Federated Lab User) | AWS SSO session + `labsuser.pem` (gitignored) | Manage VPC, SG, EC2, EBS, S3; SSH `TCP 22` from `/32` IP | Creating IAM users/roles/policies; unapproved paid services | `aws_01`–`aws_06` |
 | **EC2 Workload** (`assumed-role/LabRole/i-07b1500b8edda7c5a`) | `LabInstanceProfile` via IMDSv2 (auto-rotated STS) | `sts:GetCallerIdentity`; EC2/EBS describe & snapshot APIs; S3 bucket & object versioning APIs | **`iam:CreateUser`** (`AccessDenied` verified), IAM escalation | `aws_12_t6_iam_tests.png`, `07_t6_iam_tests.txt` |
-| **Amazon S3 Bucket** (`examvault-archive-645450316037`) | Block Public Access (all 4 `true`) + SigV4 Presign | Presigned URL holder: temporary `s3:GetObject` (`900s`) | All anonymous direct HTTPS requests (`403 Forbidden`); verb mismatch (`HEAD` on `GET` URL -> `403`) | `aws_13_t4_s3_versioning_presigned.png`, `08_t4_s3_versioning_presigned.txt` |
+| **Amazon S3 Bucket** (`examvault-archive-645450316037`) | Block Public Access (all 4 `On`) + Console Presign | Presigned URL holder: temporary `GET` (`15 min`) | All anonymous direct Object URLs (`AccessDenied` / `403`) | `aws_13a`–`aws_13e`, `08_t4_s3_versioning_presigned.txt` |
 
 *Production Note:* Outside Learner Lab, `LabRole` would be replaced by a dedicated role scoped strictly to `s3:PutObject`/`GetObject*`/`ListBucketVersions` on `arn:aws:s3:::examvault-archive-645450316037/*` and `ec2:CreateSnapshot` on `vol-093777f2fb4f5b5a4`.
 
-### 3.3 Storage Architecture: Container Layer vs. Docker Volumes vs. EBS & S3 (`aws_05`, `aws_09`, `aws_13`, `aws_14`)
+### 3.3 Storage Architecture: Container Layer vs. Docker Volumes vs. EBS & S3 (`aws_05`, `aws_09`, `aws_13a`–`e`, `aws_14a`–`d`)
 
 | Storage Tier | Lifecycle & Scope | Role in ExamVault | Recovery & Durability |
 | :--- | :--- | :--- | :--- |
@@ -157,16 +157,16 @@ All eight tests passed on live AWS infrastructure on `2026-12-17` (full matrix i
 - **T1 (`aws_08`):** Uploaded `CSE363_Sample_Midterm_2026.pdf` (`1,505 B`), unlocked Reviewer Queue (`<configured in .env>`), published submission `#1`, verified `1 verified exam` + download, and confirmed persistence in Chrome on `http://44.193.199.209` after EC2 restart.
 - **T2 (`aws_07`):** All 5 containers `(healthy)`, only `frontend` publishing `:80`, `182.35 MiB` active / `92.3 MiB` idle RAM.
 - **T3 (`aws_09`):** Full `docker compose down && up -d` retained `/mnt/examvault-pgdata/pgdata`, `objects/`, and `CSE363` in `/api/catalog/exams`.
-- **T4 (`aws_13`):** Private S3 bucket BPA all `true`, Versioning `Enabled`, v1 restored by `VersionId`, direct URL `403 Forbidden`, 900s presigned `GET` `200 OK`.
-- **T5 (`aws_14`):** Snapshot `snap-01d39f072f7f4410b` restored to temporary volume `vol-0554319e14d5c42cc`, verified read-only (`-o ro,noload`), and immediately deleted.
+- **T4 (`aws_13a`–`e`):** Lab 4 S3 Console workflow — Block Public Access = `On`, Versioning = `Enabled`, **Show versions** (`v1`/`v2` `VersionId`s), direct Object URL `AccessDenied`, and 15-min Console **Share with a presigned URL** loading catalog JSON cleanly (zero tokens committed).
+- **T5 (`aws_14a`–`d`):** Lab 3 EC2 Console + terminal workflow — restored `snap-01d39f072f7f4410b` to `vol-09df5464b0d35a083` (`Restored Volume`), attached `/dev/sdg`, verified `pgdata/PG_VERSION` and `objects/exams` (`-o ro,noload`), unmounted, and detached/deleted `vol-09df5464b0d35a083`.
 - **T6 (`aws_11`, `aws_12`):** External PowerShell `Test-NetConnection` passed `:80` (`True`) and blocked `:5432` and `:8002` (`False`); EC2 `LabRole` passed `ec2:DescribeInstances` and returned `AccessDenied` on `iam:CreateUser`.
 - **T7 (`aws_15`):** Simplified 42-line `scripts/aws_ops_check.sh` passed across STS, EC2, EBS, and S3 (`EXIT_CODE=0`, refreshed `2026-12-19` on `34.239.251.251`).
 - **T8 (`aws_10`):** Backend outage simulated, diagnosed, and recovered cleanly.
 
 ### 5.2 Failure Recovery (T8), Snapshot Restore (T5) & Lab Limitations
-In **T8**, stopping `examvault-catalog-service-1` produced `Exited (0)` in `docker compose ps -a` and `HTTP/1.1 502 Bad Gateway` once Nginx's `10s` Docker DNS cache expired (`catalog-service could not be resolved`); `docker start` restored `(healthy)` and `200 OK` within 15 seconds. In **T5**, we followed Lab 3's snapshot-restore flow (`create-volume` -> attach -> mount -> inspect -> delete temp volume), adding `-o ro,noload` only because Ubuntu Nitro saw a duplicate `ext4` UUID on the same host, then deleted `vol-0554319e14d5c42cc` (`describe-volumes` confirmed only the 2 live volumes remain).
+In **T8**, stopping `examvault-catalog-service-1` produced `Exited (0)` in `docker compose ps -a` and `HTTP/1.1 502 Bad Gateway` once Nginx's `10s` Docker DNS cache expired (`catalog-service could not be resolved`); `docker start` restored `(healthy)` and `200 OK` within 15 seconds. In **T5**, we followed Lab 3's Console + SSH flow (**Snapshots → Create volume from snapshot → Volumes → Attach volume `/dev/sdg` → SSH mount/verify/unmount → Detach & Delete temp volume**), adding `-o ro,noload` only because Ubuntu Nitro saw a duplicate `ext4` UUID on the same host, then deleted `vol-09df5464b0d35a083` (Console & `describe-volumes` confirmed only the 2 live `in-use` volumes remain).
 
-**Honest AWS Academy Learner Lab Limitations:** (1) Custom IAM role/user creation is blocked (`AccessDenied`), requiring `LabRole`; (2) 4-hour lab session resets rotate the dynamic Public IPv4 (`44.203.235.247 -> 44.193.199.209 -> 34.239.251.251`) and AWS Console's "open address" link defaults to closed `https://` (`443`) rather than `http://` (`80`); (3) no Route 53 domain or ACM certificate is available for bare EC2 IPs.
+**Honest AWS Academy Learner Lab Limitations:** (1) Custom IAM role/user creation is blocked (`AccessDenied`), requiring `LabRole`; (2) 4-hour lab session resets rotate the dynamic Public IPv4 (`44.203.235.247 -> 44.193.199.209 -> 34.239.251.251 -> 44.198.190.109`) and AWS Console's "open address" link defaults to closed `https://` (`443`) rather than `http://` (`80`); (3) no Route 53 domain or ACM certificate is available for bare EC2 IPs.
 
 ---
 
@@ -177,11 +177,11 @@ In **T8**, stopping `examvault-catalog-service-1` produced `Exited (0)` in `dock
 | AWS Service & Resource | Specification | `us-east-1` Rate | Full Month (`730 h`) | 7-Day Demo (`168 h`) | Cost Control |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **EC2 (`examvault-ec2`)** | `1 x t3.micro` Linux | `USD 0.0104 / hr` | `USD 7.59` | `USD 1.75` | Minimal burstable host |
-| **Public IPv4 Address** | `1 x` dynamic IPv4 (`34.239.251.251` active; prev `44.193.199.209`) | `USD 0.0050 / hr` | `USD 3.65` | `USD 0.84` | Released when EC2 stops |
+| **Public IPv4 Address** | `1 x` dynamic IPv4 (`44.198.190.109` active; prev `34.239.251.251`) | `USD 0.0050 / hr` | `USD 3.65` | `USD 0.84` | Released when EC2 stops |
 | **EBS Root Volume** | `16 GiB gp3` (`vol-01c5468d9d71c3f9d`) | `USD 0.0800 / GiB-mo` | `USD 1.28` | `USD 0.29` | `DeleteOnTermination=true` |
 | **EBS Data Volume** | `10 GiB gp3` (`vol-093777f2fb4f5b5a4`) | `USD 0.0800 / GiB-mo` | `USD 0.80` | `USD 0.18` | Right-sized persistent disk |
 | **EBS Snapshot** | `snap-01d39f072f7f4410b` (`~0.1 GiB` used) | `USD 0.0500 / GiB-mo` | `USD 0.01` *(max `0.50`)* | `< USD 0.01` | Incremental block billing |
-| **EBS Temp Restore Vol** | `vol-0554319e14d5c42cc` (`< 3 min`) | `USD 0.0800 / GiB-mo` | `USD 0.00` *(deleted)* | `< USD 0.01` | **Deleted immediately (T5)** |
+| **EBS Temp Restore Vol** | `vol-09df5464b0d35a083` (`< 5 min`, Lab 3 Console test) | `USD 0.0800 / GiB-mo` | `USD 0.00` *(deleted)* | `< USD 0.01` | **Deleted immediately (T5)** |
 | **S3 (`examvault-archive-...`)** | `< 10 MiB` Standard + `< 100` calls | `USD 0.023 / GiB-mo` | `< USD 0.01` | `< USD 0.01` | Versioned logical backups |
 | **VPC, Subnets, RTBs, IGW, SG** | `examvault-vpc` (**0 NAT GW**, **0 EIP**) | `USD 0.00` | `USD 0.00` | `USD 0.00` | Saves `USD 32.85/mo` vs NAT |
 | **Estimated Total** | **Full Live ExamVault Stack** | — | **`~USD 13.34 / mo`** | **`~USD 3.07 / wk`** | Within Learner Lab credits |
@@ -203,7 +203,7 @@ After final grading, bring recurring charges to **`USD 0.00`** in five steps: (1
 | :--- | :--- | :--- | :---: | :--- |
 | **Abdelrahman Mahmoud Hassan** (23102366) | Solution Architect / Researcher | Designed 2-layer VPC/Docker architecture, Mermaid diagram (`docs/examvault_architecture.png`), Shared Responsibility analysis, and Decision Records 1–3. | 2026-12-17 | Commits `950a4d2`, `b9691e1`, `b48cbe3`; `docs/architecture_diagram.mmd`, `docs/examvault_architecture.png` |
 | **Ahmed Elgohary** (23101549) | AWS Compute & Networking | Provisioned `examvault-vpc`, public/private subnets & route tables, `examvault-ec2-sg`, `examvault-ec2` (`t3.micro` + swap), and external T6 port checks. | 2026-12-17 | Commits `950a4d2`, `b9691e1`; `aws_01`–`aws_04`, `aws_11`, `evidence/logs/06_t6_network_security.txt` |
-| **Emad Zaki** (23101580) | Identity & Storage | Mounted `vol-093777f2fb4f5b5a4` (`ext4` UUID + `wait-ebs.conf`), verified `LabRole` & `AccessDenied` (T6), S3 BPA/versioning/presign (T4), EBS persistence (T3), and snapshot restore (T5). | 2026-12-17 | Commits `950a4d2`, `b9691e1`; `db/init.sql`, `aws_05`, `aws_09`, `aws_12`–`aws_14`, `evidence/logs/04`, `07`, `08`, `09` |
+| **Emad Zaki** (23101580) | Identity & Storage | Mounted `vol-093777f2fb4f5b5a4` (`ext4` UUID + `wait-ebs.conf`), verified `LabRole` & `AccessDenied` (T6), Lab 4 S3 Console BPA/versions/presign (T4), EBS persistence (T3), and Lab 3 Console snapshot restore (T5). | 2026-12-19 | Commits `950a4d2`, `b9691e1`, `1c7a534`; `db/init.sql`, `aws_05`, `aws_09`, `aws_12`, `aws_13a`–`e`, `aws_14a`–`d`, `evidence/logs/04`, `07`, `08`, `09` |
 | **Abdelrahman Mahmoud Gamal** (23101578) | Docker & Deployment | Built multi-stage `python:3.12-slim` & `nginx:1.27-alpine` Dockerfiles, `.dockerignore`, segmented `compose.yaml`/`compose.aws.yaml`, non-root `appuser`, and R6 image/RAM measurements. | 2026-12-17 | `boudy2005` — commits `7938a05`, `950a4d2`; `compose.yaml`, `compose.aws.yaml`, `*/Dockerfile`, `aws_06`, `aws_07`, `evidence/logs/01`–`03` |
 | **Abdelrahman Emadeldin** (23101893) | Automation & Cost | Authored simplified 42-line `scripts/aws_ops_check.sh` (T7), executed T8 outage diagnosis/recovery, and built `us-east-1` cost model & cleanup plan. | 2026-12-19 | Commits `950a4d2`, `b9691e1`; `scripts/aws_ops_check.sh`, `aws_10`, `aws_15`, `evidence/logs/05`, `10` |
 | **Khaled Mohamed Hamdy** (23101890) | Testing & Documentation | Executed live T1 browser workflow & post-reboot persistence check, compiled `docs/test_evidence_log.md`, `README.md`, sample PDF, and final Milestone C report packaging. | 2026-12-17 | Commits `950a4d2`, `b9691e1`, `b48cbe3`; `README.md`, `docs/test_evidence_log.md`, `docs/ExamVault_Technical_Report.md`, `aws_08` |
@@ -260,8 +260,8 @@ sudo umount /mnt/restore-test && sudo rmdir /mnt/restore-test
 | **`aws_10` + `05`** | `evidence/screenshots/aws_10_t8_failure_recovery.png` · `evidence/logs/05_t8_failure_recovery.txt` | **T8:** Native PowerShell SSH: `Exited (0)` -> `502 Bad Gateway` -> `docker start` -> `200 OK` |
 | **`aws_11` + `06`** | `evidence/screenshots/aws_11_t6_network_security.png` · `evidence/logs/06_t6_network_security.txt` | **T6 (Part 1):** Native Windows PowerShell `Test-NetConnection` (`80: True`, `5432/8002: False`) |
 | **`aws_12` + `07`** | `evidence/screenshots/aws_12_t6_iam_tests.png` · `evidence/logs/07_t6_iam_tests.txt` | **T6 (Part 2) / R3:** Native PowerShell SSH: `LabRole` STS identity & `iam:CreateUser` `AccessDenied` |
-| **`aws_13` + `08`** | `evidence/screenshots/aws_13_t4_s3_versioning_presigned.png` · `evidence/logs/08_t4_s3_versioning_presigned.txt` | **T4 / R5:** Native PowerShell SSH: S3 BPA, Versioning, 2 `VersionId`s, `403` vs presigned `200 OK` |
-| **`aws_14` + `09`** | `evidence/screenshots/aws_14_t5_ebs_snapshot_restore.png` · `evidence/logs/09_t5_ebs_snapshot_restore.txt` | **T5 / R4:** Native PowerShell SSH: `snap-01d39f072f7f4410b`, `vol-0554319e14d5c42cc` `ro,noload` verify & delete |
+| **`aws_13a`–`e` + `08`** | `evidence/screenshots/aws_13a_s3_permissions_bpa.png`, `aws_13b_s3_show_versions.png`, `aws_13c_s3_direct_access_denied.png`, `aws_13d_s3_presigned_created.png`, `aws_13e_s3_presigned_loaded.png` · `evidence/logs/08_t4_s3_versioning_presigned.txt` | **T4 / R5 (Lab 4 Console):** S3 BPA `On`, Versioning `Enabled`, **Show versions**, direct `AccessDenied`, and 15-min Console **Share with a presigned URL** |
+| **`aws_14a`–`d` + `09`** | `evidence/screenshots/aws_14a_ebs_create_volume_from_snapshot.png`, `aws_14b_ebs_restored_volume_attached.png`, `aws_14c_ebs_restore_mount_terminal.png`, `aws_14d_ebs_cleanup_verified.png` · `evidence/logs/09_t5_ebs_snapshot_restore.txt` | **T5 / R4 (Lab 3 Console + SSH):** `snap-01d39f072f7f4410b` -> `vol-09df5464b0d35a083` (`/dev/sdg`), `ro,noload` SSH verify, detach & delete (2 live volumes left) |
 | **`aws_15` + `10`** | `evidence/screenshots/aws_15_t7_cli_script.png` · `evidence/logs/10_t7_cli_script.txt` | **T7 / R7:** Native PowerShell SSH: simplified 42-line `aws_ops_check.sh` (`EXIT_CODE=0`, `2026-12-19`) |
 
 ---
