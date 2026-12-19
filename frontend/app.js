@@ -119,7 +119,25 @@
     revisionUploadForm: document.getElementById("revision-upload-form"),
     revisionFileInput: document.getElementById("revision-file-input"),
     revisionFeedback: document.getElementById("revision-feedback"),
-    btnUploadRevision: document.getElementById("btn-upload-revision")
+    btnUploadRevision: document.getElementById("btn-upload-revision"),
+
+    // AI Agent Review Requests (Reviewer Queue)
+    reviewRequestsCount: document.getElementById("review-requests-count"),
+    reviewRequestsBanner: document.getElementById("review-requests-banner"),
+    reviewRequestsTableWrap: document.getElementById("review-requests-table-wrap"),
+    reviewRequestsTbody: document.getElementById("review-requests-tbody"),
+    reviewRequestsEmpty: document.getElementById("review-requests-empty"),
+
+    // Optional In-App AI Agent (Student Archive)
+    agentChatPanel: document.getElementById("agent-chat-panel"),
+    agentModelLabel: document.getElementById("agent-model-label"),
+    agentChatForm: document.getElementById("agent-chat-form"),
+    agentChatInput: document.getElementById("agent-chat-input"),
+    agentChatSubmit: document.getElementById("agent-chat-submit"),
+    agentChatBanner: document.getElementById("agent-chat-banner"),
+    agentChatOutput: document.getElementById("agent-chat-output"),
+    agentChatReply: document.getElementById("agent-chat-reply"),
+    agentChatTools: document.getElementById("agent-chat-tools")
   };
 
   function formatDate(isoString) {
@@ -703,7 +721,7 @@
         els.reviewerUnlockPanel.hidden = true;
         els.reviewerSessionActions.hidden = true;
         els.reviewerWorkspace.hidden = false;
-        await loadReviewerSubmissions();
+        await Promise.all([loadReviewerSubmissions(), loadReviewRequests()]);
         return;
       }
 
@@ -717,7 +735,7 @@
       els.reviewerUnlockPanel.hidden = true;
       els.reviewerSessionActions.hidden = false;
       els.reviewerWorkspace.hidden = false;
-      await loadReviewerSubmissions();
+      await Promise.all([loadReviewerSubmissions(), loadReviewRequests()]);
     } catch (err) {
       els.reviewerUnlockPanel.hidden = true;
       els.reviewerWorkspace.hidden = true;
@@ -769,7 +787,7 @@
       els.reviewerUnlockPanel.hidden = true;
       els.reviewerSessionActions.hidden = false;
       els.reviewerWorkspace.hidden = false;
-      await loadReviewerSubmissions();
+      await Promise.all([loadReviewerSubmissions(), loadReviewRequests()]);
     } catch (err) {
       els.unlockError.textContent = `Could not verify passcode: ${err.message}`;
       els.unlockError.hidden = false;
@@ -930,6 +948,219 @@
     }
 
     els.reviewerTbody.appendChild(fragment);
+  }
+
+  // AI Agent Review Requests (Reviewer Queue)
+  async function loadReviewRequests() {
+    if (!els.reviewRequestsTbody) return;
+    hideBanner(els.reviewRequestsBanner);
+    els.reviewRequestsCount.textContent = "Loading requests...";
+
+    try {
+      const data = await fetchJson("/api/submissions/review-requests", {
+        headers: getReviewerHeaders()
+      });
+      const items = Array.isArray(data.items) ? data.items : [];
+      const total = typeof data.total === "number" ? data.total : items.length;
+      renderReviewRequests(items, total);
+    } catch (err) {
+      if (err.status === 401) {
+        handleUnauthorizedReviewer("Session expired or invalid passcode. Enter passcode to continue.");
+        return;
+      }
+      els.reviewRequestsTbody.replaceChildren();
+      els.reviewRequestsTableWrap.hidden = true;
+      els.reviewRequestsCount.textContent = "Unavailable";
+      showBanner(
+        els.reviewRequestsBanner,
+        `Unable to load AI review requests (${err.message}).`,
+        "error"
+      );
+    }
+  }
+
+  function renderReviewRequests(items, total) {
+    els.reviewRequestsTbody.replaceChildren();
+    const openCount = items.filter((item) => item.status === "Open").length;
+
+    if (items.length === 0) {
+      els.reviewRequestsTableWrap.hidden = true;
+      els.reviewRequestsCount.textContent = "0 requests";
+      renderEmptyState(
+        els.reviewRequestsEmpty,
+        "No AI review requests yet",
+        "Requests submitted by students or AI agents via MCP request_solution_review appear here for human verification."
+      );
+      return;
+    }
+
+    els.reviewRequestsEmpty.hidden = true;
+    els.reviewRequestsTableWrap.hidden = false;
+    els.reviewRequestsCount.textContent = `${openCount} open / ${total} total`;
+
+    const fragment = document.createDocumentFragment();
+    for (const req of items) {
+      const tr = document.createElement("tr");
+
+      const tdSub = document.createElement("td");
+      tdSub.className = "tabular-data cell-nowrap";
+      tdSub.setAttribute("data-label", "Submission");
+      const subLabel = req.course_code
+        ? `#${req.submission_id} (${req.course_code})`
+        : `#${req.submission_id}`;
+      tdSub.textContent = subLabel;
+
+      const tdClient = document.createElement("td");
+      tdClient.className = "tabular-data cell-nowrap";
+      tdClient.setAttribute("data-label", "Requested by");
+      tdClient.textContent = req.requested_by || "";
+
+      const tdMsg = document.createElement("td");
+      tdMsg.className = "cell-title";
+      tdMsg.setAttribute("data-label", "Message");
+      tdMsg.textContent = req.message || "";
+      if (req.resolution_note) {
+        const noteEl = document.createElement("div");
+        noteEl.className = "cell-muted";
+        noteEl.textContent = `Resolution: ${req.resolution_note}`;
+        tdMsg.appendChild(noteEl);
+      }
+
+      const tdStatus = document.createElement("td");
+      tdStatus.setAttribute("data-label", "Status");
+      const badge = document.createElement("span");
+      badge.className =
+        req.status === "Resolved"
+          ? "status-badge is-verified"
+          : "status-badge is-pending";
+      badge.textContent = req.status || "Open";
+      tdStatus.appendChild(badge);
+
+      const tdCreated = document.createElement("td");
+      tdCreated.className = "cell-muted tabular-data cell-nowrap";
+      tdCreated.setAttribute("data-label", "Created");
+      tdCreated.textContent = formatDateTime(req.created_at);
+
+      const tdAction = document.createElement("td");
+      tdAction.className = "col-actions";
+      tdAction.setAttribute("data-label", "Action");
+
+      const controls = document.createElement("div");
+      controls.className = "review-req-resolve";
+
+      if (req.status === "Open") {
+        const noteInput = document.createElement("input");
+        noteInput.type = "text";
+        noteInput.className = "review-req-note-input";
+        noteInput.maxLength = 1000;
+        noteInput.placeholder = "Resolution note (optional)";
+        noteInput.setAttribute("aria-label", `Resolution note for request #${req.id}`);
+
+        const resolveBtn = document.createElement("button");
+        resolveBtn.type = "button";
+        resolveBtn.className = "btn btn-secondary btn-sm";
+        resolveBtn.textContent = "Mark resolved";
+        resolveBtn.addEventListener("click", () =>
+          handleResolveReviewRequest(req.id, "Resolved", noteInput.value, resolveBtn)
+        );
+        controls.append(noteInput, resolveBtn);
+      } else {
+        const reopenBtn = document.createElement("button");
+        reopenBtn.type = "button";
+        reopenBtn.className = "btn btn-text btn-sm";
+        reopenBtn.textContent = "Reopen";
+        reopenBtn.addEventListener("click", () =>
+          handleResolveReviewRequest(req.id, "Open", req.resolution_note || "", reopenBtn)
+        );
+        controls.appendChild(reopenBtn);
+      }
+
+      tdAction.appendChild(controls);
+      tr.append(tdSub, tdClient, tdMsg, tdStatus, tdCreated, tdAction);
+      fragment.appendChild(tr);
+    }
+
+    els.reviewRequestsTbody.appendChild(fragment);
+  }
+
+  async function handleResolveReviewRequest(requestId, targetStatus, resolutionNote, buttonEl) {
+    hideBanner(els.reviewRequestsBanner);
+    const originalText = buttonEl.textContent;
+    buttonEl.disabled = true;
+    buttonEl.textContent = "Saving...";
+
+    try {
+      await fetchJson(`/api/submissions/review-requests/${encodeURIComponent(requestId)}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...getReviewerHeaders()
+        },
+        body: JSON.stringify({
+          status: targetStatus,
+          resolution_note: (resolutionNote || "").trim()
+        })
+      });
+      await loadReviewRequests();
+    } catch (err) {
+      if (err.status === 401) {
+        handleUnauthorizedReviewer("Session expired or invalid passcode. Enter passcode to continue.");
+        return;
+      }
+      showBanner(
+        els.reviewRequestsBanner,
+        `Could not update review request #${requestId}: ${err.message}`,
+        "error"
+      );
+      buttonEl.disabled = false;
+      buttonEl.textContent = originalText;
+    }
+  }
+
+  // Optional In-App AI Agent
+  async function initOptionalAgentPanel() {
+    if (!els.agentChatPanel) return;
+    try {
+      const status = await fetchJson("/agent/status");
+      if (status && status.enabled) {
+        els.agentChatPanel.hidden = false;
+        els.agentModelLabel.textContent = status.model ? `Model: ${status.model}` : "MCP connected";
+      }
+    } catch (_) {
+      // Keep panel hidden if mcp-service or agent is disabled/offline.
+    }
+  }
+
+  async function handleAgentChatSubmit(event) {
+    event.preventDefault();
+    const message = els.agentChatInput.value.trim();
+    if (!message) return;
+
+    hideBanner(els.agentChatBanner);
+    els.agentChatSubmit.disabled = true;
+    els.agentChatSubmit.textContent = "Thinking...";
+
+    try {
+      const data = await fetchJson("/agent/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message })
+      });
+      els.agentChatReply.textContent = data.reply || "Done.";
+      const used = Array.isArray(data.tools_used) ? data.tools_used : [];
+      if (used.length > 0) {
+        els.agentChatTools.textContent = `MCP tools used: ${used.join(", ")}`;
+        els.agentChatTools.hidden = false;
+      } else {
+        els.agentChatTools.hidden = true;
+      }
+      els.agentChatOutput.hidden = false;
+    } catch (err) {
+      showBanner(els.agentChatBanner, `Assistant error: ${err.message}`, "error");
+    } finally {
+      els.agentChatSubmit.disabled = false;
+      els.agentChatSubmit.textContent = "Ask";
+    }
   }
 
   function setReviewerStatusFilter(status) {
@@ -1298,9 +1529,14 @@
     els.btnKeepPending.addEventListener("click", () => handleModerationAction("Pending"));
     els.btnReject.addEventListener("click", () => handleModerationAction("Rejected"));
     els.revisionUploadForm.addEventListener("submit", handleRevisionUpload);
+
+    if (els.agentChatForm) {
+      els.agentChatForm.addEventListener("submit", handleAgentChatSubmit);
+    }
   }
 
   // Initialize
   bindEvents();
   loadArchiveExams();
+  initOptionalAgentPanel();
 })();

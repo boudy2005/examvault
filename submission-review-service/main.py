@@ -6,20 +6,30 @@ import logging
 import re
 from typing import Any, AsyncIterator, Iterator, Mapping, Optional
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Path, Query, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 import httpx
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 import uvicorn
 
 import config
 from config import MAX_FILE_SIZE_BYTES, SERVICE_PORT
-from db import ensure_schema_ready, get_connection, init_db, serialize_submission
+from db import (
+    ensure_schema_ready,
+    get_connection,
+    init_db,
+    serialize_review_request,
+    serialize_submission,
+)
 
 logger = logging.getLogger(__name__)
 
 ALLOWED_STATUSES = {"Pending", "Verified", "Rejected"}
 _STATUS_BY_LOWER = {status.lower(): status for status in ALLOWED_STATUSES}
+ALLOWED_REVIEW_REQUEST_STATUSES = {"Open", "Resolved"}
+_REVIEW_REQ_STATUS_BY_LOWER = {s.lower(): s for s in ALLOWED_REVIEW_REQUEST_STATUSES}
+_REQUESTED_BY_PATTERN = re.compile(r"^[a-z0-9_-]{2,32}$")
+_MAX_OPEN_REQUESTS_PER_CLIENT_PER_SUBMISSION = 5
 _READ_CHUNK_BYTES = 1024 * 1024  # 1 MB
 _STREAM_CHUNK_BYTES = 64 * 1024  # 64 KB
 
@@ -216,10 +226,82 @@ def require_reviewer_passcode(
         )
 
 
+def verify_internal_token(
+    x_internal_token: Optional[str] = Header(default=None, alias="X-Internal-Token"),
+) -> None:
+    """Fail closed unless X-Internal-Token matches INTERNAL_API_TOKEN."""
+    expected = config.settings.internal_api_token
+    if (
+        not expected
+        or not x_internal_token
+        or not hmac.compare_digest(
+            x_internal_token.encode("utf-8"),
+            expected.encode("utf-8"),
+        )
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: invalid internal token",
+        )
+
+
 class PasscodeVerifyRequest(BaseModel):
     """Request payload for verifying a reviewer passcode."""
 
     passcode: str = ""
+
+
+class ReviewRequestCreate(BaseModel):
+    """Internal payload for recording a human review request from an AI/MCP client."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    submission_id: int = Field(ge=1)
+    message: str
+    requested_by: str
+
+    @field_validator("message")
+    @classmethod
+    def _validate_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 10:
+            raise ValueError("message must be at least 10 characters")
+        if len(cleaned) > 1000:
+            raise ValueError("message must be at most 1000 characters")
+        return cleaned
+
+    @field_validator("requested_by")
+    @classmethod
+    def _validate_requested_by(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not _REQUESTED_BY_PATTERN.fullmatch(cleaned):
+            raise ValueError("requested_by must match ^[a-z0-9_-]{2,32}$")
+        return cleaned
+
+
+class ReviewRequestUpdate(BaseModel):
+    """Reviewer payload to resolve or reopen an AI/MCP review request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: str
+    resolution_note: str = ""
+
+    @field_validator("status")
+    @classmethod
+    def _validate_req_status(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned not in ALLOWED_REVIEW_REQUEST_STATUSES:
+            raise ValueError("status must be Open or Resolved")
+        return cleaned
+
+    @field_validator("resolution_note")
+    @classmethod
+    def _validate_resolution_note(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if len(cleaned) > 1000:
+            raise ValueError("resolution_note must be at most 1000 characters")
+        return cleaned
 
 
 class SubmissionUpdateRequest(BaseModel):
@@ -437,6 +519,205 @@ def list_submissions(
 
     items = [serialize_submission(row) for row in rows]
     return {"items": items, "total": len(items)}
+
+
+@app.get(
+    "/api/submissions/review-requests",
+    dependencies=[Depends(require_reviewer_passcode)],
+)
+def list_review_requests(
+    status: Optional[str] = Query(default=None),
+) -> dict[str, Any]:
+    """List AI/MCP solution review requests for human reviewers."""
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    if status is not None and status.strip():
+        canonical = _REVIEW_REQ_STATUS_BY_LOWER.get(status.strip().lower())
+        if canonical is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid status filter. Must be one of: Open, Resolved",
+            )
+        clauses.append("rr.status = %s")
+        params.append(canonical)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    query_sql = f"""
+        SELECT
+            rr.*,
+            s.course_code,
+            s.semester,
+            s.exam_type,
+            s.display_title,
+            s.status AS submission_status
+        FROM review_requests rr
+        JOIN submissions s ON s.id = rr.submission_id
+        {where_sql}
+        ORDER BY
+            CASE WHEN rr.status = 'Open' THEN 0 ELSE 1 END,
+            rr.created_at DESC,
+            rr.id DESC
+    """
+
+    ensure_schema_ready()
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(query_sql, tuple(params))
+            rows = cur.fetchall()
+
+    items = [serialize_review_request(row) for row in rows]
+    return {"items": items, "total": len(items)}
+
+
+@app.patch(
+    "/api/submissions/review-requests/{request_id}",
+    dependencies=[Depends(require_reviewer_passcode)],
+)
+def update_review_request(
+    payload: ReviewRequestUpdate,
+    request_id: int = Path(..., ge=1),
+) -> dict[str, Any]:
+    """Mark an AI/MCP solution review request Resolved or reopen it."""
+    ensure_schema_ready()
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            if payload.status == "Resolved":
+                cur.execute(
+                    """
+                    UPDATE review_requests
+                    SET status = 'Resolved',
+                        resolution_note = %s,
+                        resolved_at = CURRENT_TIMESTAMP
+                    WHERE id = %s
+                    RETURNING *
+                    """,
+                    (payload.resolution_note, request_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE review_requests
+                    SET status = 'Open',
+                        resolution_note = %s,
+                        resolved_at = NULL
+                    WHERE id = %s
+                    RETURNING *
+                    """,
+                    (payload.resolution_note, request_id),
+                )
+            row = cur.fetchone()
+            if row is None:
+                conn.rollback()
+                raise HTTPException(status_code=404, detail="Review request not found")
+        conn.commit()
+
+    return serialize_review_request(row)
+
+
+@app.get(
+    "/internal/submissions/{submission_id}/status",
+    dependencies=[Depends(verify_internal_token)],
+)
+def internal_submission_status(
+    submission_id: int = Path(..., ge=1),
+) -> dict[str, Any]:
+    """Internal status lookup for mcp-service (intentionally omits object_key)."""
+    ensure_schema_ready()
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    id,
+                    course_code,
+                    semester,
+                    exam_type,
+                    display_title,
+                    status,
+                    reviewer_note,
+                    current_version,
+                    created_at,
+                    updated_at
+                FROM submissions
+                WHERE id = %s
+                """,
+                (submission_id,),
+            )
+            sub = cur.fetchone()
+            if sub is None:
+                raise HTTPException(status_code=404, detail="Submission not found")
+
+            cur.execute(
+                """
+                SELECT *
+                FROM review_requests
+                WHERE submission_id = %s
+                ORDER BY created_at DESC, id DESC
+                LIMIT 20
+                """,
+                (submission_id,),
+            )
+            req_rows = cur.fetchall()
+
+    # Reuse serializer field formatting without exposing object_key.
+    serialized_sub = serialize_submission({**sub, "object_key": ""})
+    serialized_sub.pop("object_key", None)
+    serialized_sub["review_requests"] = [serialize_review_request(r) for r in req_rows]
+    return serialized_sub
+
+
+@app.post(
+    "/internal/review-requests",
+    status_code=201,
+    dependencies=[Depends(verify_internal_token)],
+)
+def internal_create_review_request(payload: ReviewRequestCreate) -> dict[str, Any]:
+    """Internal endpoint allowing mcp-service to file a human review request."""
+    ensure_schema_ready()
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM submissions WHERE id = %s FOR UPDATE",
+                (payload.submission_id,),
+            )
+            if cur.fetchone() is None:
+                conn.rollback()
+                raise HTTPException(status_code=404, detail="Submission not found")
+
+            cur.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM review_requests
+                WHERE submission_id = %s
+                  AND requested_by = %s
+                  AND status = 'Open'
+                """,
+                (payload.submission_id, payload.requested_by),
+            )
+            cnt_row = cur.fetchone()
+            if cnt_row and int(cnt_row["cnt"]) >= _MAX_OPEN_REQUESTS_PER_CLIENT_PER_SUBMISSION:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many open review requests for this submission",
+                )
+
+            cur.execute(
+                """
+                INSERT INTO review_requests (submission_id, message, requested_by, status, resolution_note)
+                VALUES (%s, %s, %s, 'Open', '')
+                RETURNING *
+                """,
+                (payload.submission_id, payload.message, payload.requested_by),
+            )
+            created = cur.fetchone()
+        conn.commit()
+
+    return serialize_review_request(created)
 
 
 @app.patch("/api/submissions/{submission_id}", dependencies=[Depends(require_reviewer_passcode)])

@@ -30,6 +30,22 @@ CREATE TABLE IF NOT EXISTS submissions (
 );
 """
 
+CREATE_REVIEW_REQUESTS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS review_requests (
+    id SERIAL PRIMARY KEY,
+    submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+    message TEXT NOT NULL,
+    requested_by TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Resolved')),
+    resolution_note TEXT DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    resolved_at TIMESTAMP NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_review_requests_submission
+    ON review_requests(submission_id);
+"""
+
 _schema_lock = threading.Lock()
 _schema_initialized = False
 
@@ -63,10 +79,11 @@ def get_connection() -> Iterator[psycopg2.extensions.connection]:
 
 
 def _create_submissions_table() -> None:
-    """Execute DDL to create the ``submissions`` table if it does not exist."""
+    """Execute DDL to create the ``submissions`` and ``review_requests`` tables if absent."""
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(CREATE_SUBMISSIONS_TABLE_SQL)
+            cur.execute(CREATE_REVIEW_REQUESTS_TABLE_SQL)
         conn.commit()
 
 
@@ -135,3 +152,21 @@ def serialize_submission(row: Mapping[str, Any]) -> dict[str, Any]:
         "created_at": _format_timestamp(row["created_at"]),
         "updated_at": _format_timestamp(row["updated_at"]),
     }
+
+
+def serialize_review_request(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert a database review_requests row into a JSON-serializable payload."""
+    payload: dict[str, Any] = {
+        "id": int(row["id"]),
+        "submission_id": int(row["submission_id"]),
+        "message": str(row["message"]),
+        "requested_by": str(row["requested_by"]),
+        "status": str(row["status"]),
+        "resolution_note": str(row["resolution_note"]) if row["resolution_note"] is not None else "",
+        "created_at": _format_timestamp(row["created_at"]),
+        "resolved_at": _format_timestamp(row["resolved_at"]) if row["resolved_at"] is not None else None,
+    }
+    for extra_key in ("course_code", "semester", "exam_type", "display_title", "submission_status"):
+        if extra_key in row and row[extra_key] is not None:
+            payload[extra_key] = str(row[extra_key])
+    return payload

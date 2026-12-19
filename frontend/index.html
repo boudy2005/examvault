@@ -142,6 +142,30 @@
 
           <div id="archive-empty-state" class="empty-state" hidden></div>
         </section>
+
+        <!-- Optional In-App AI Agent (shown only when GEMINI_API_KEY is configured) -->
+        <section class="panel agent-panel" id="agent-chat-panel" hidden aria-labelledby="agent-chat-heading">
+          <div class="panel-header">
+            <h2 id="agent-chat-heading">Ask ExamVault AI</h2>
+            <p id="agent-model-label" class="meta-summary tabular-data"></p>
+          </div>
+          <form id="agent-chat-form" class="agent-form" novalidate>
+            <input
+              type="text"
+              id="agent-chat-input"
+              maxlength="500"
+              placeholder="Ask about verified exams, check submission #1 status, or request a review..."
+              autocomplete="off"
+              required
+            >
+            <button type="submit" class="btn btn-primary" id="agent-chat-submit">Ask</button>
+          </form>
+          <div id="agent-chat-banner" class="notice-banner" hidden></div>
+          <div id="agent-chat-output" class="agent-reply" hidden>
+            <p id="agent-chat-reply" class="agent-reply-text"></p>
+            <p id="agent-chat-tools" class="meta-summary tabular-data" hidden></p>
+          </div>
+        </section>
       </div>
     </section>
 
@@ -359,6 +383,34 @@
                 </form>
               </div>
             </div>
+          </section>
+
+          <!-- AI Agent / MCP Review Requests Panel -->
+          <section class="panel results-panel" id="review-requests-panel" aria-labelledby="review-requests-heading">
+            <div class="panel-header">
+              <h2 id="review-requests-heading">AI agent review requests</h2>
+              <p id="review-requests-count" class="meta-summary tabular-data" aria-live="polite">Loading requests...</p>
+            </div>
+
+            <div id="review-requests-banner" class="notice-banner" hidden></div>
+
+            <div class="table-wrap" id="review-requests-table-wrap" hidden>
+              <table class="data-table" id="review-requests-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Submission</th>
+                    <th scope="col">Requested by</th>
+                    <th scope="col">Message</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Created</th>
+                    <th scope="col" class="col-actions">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="review-requests-tbody"></tbody>
+              </table>
+            </div>
+
+            <div id="review-requests-empty" class="empty-state" hidden></div>
           </section>
         </div>
       </div>

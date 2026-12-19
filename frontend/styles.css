@@ -1236,3 +1236,45 @@ body.is-scrolled .site-header {
     scroll-behavior: auto !important;
   }
 }
+
+/* AI Agent Review Requests & Optional In-App Agent */
+.review-req-resolve {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.review-req-note-input {
+  min-width: 160px;
+  max-width: 240px;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.85rem;
+}
+
+.agent-panel {
+  margin-top: 1.5rem;
+}
+
+.agent-form {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.agent-form input {
+  flex: 1;
+}
+
+.agent-reply {
+  margin-top: 0.9rem;
+  padding: 0.85rem 1rem;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  border: 1px solid #d9e2ec;
+}
+
+.agent-reply-text {
+  margin: 0 0 0.4rem;
+  white-space: pre-wrap;
+}

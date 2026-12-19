@@ -1,0 +1,38 @@
+# HTTPS reverse-proxy override using Caddy with automatic Let's Encrypt TLS.
+#
+# AWS EC2:
+#   ./scripts/set_public_domain.sh
+#   docker compose -f compose.yaml -f compose.aws.yaml -f compose.https.yaml up -d --build
+#
+# Azure VM:
+#   ./scripts/set_public_domain.sh --domain <vm_fqdn>
+#   docker compose -f compose.yaml -f compose.azure.yaml -f compose.https.yaml up -d --build
+#
+# Requires Docker Compose >= 2.24 for `!reset`.
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      EXAMVAULT_DOMAIN: ${EXAMVAULT_DOMAIN:?EXAMVAULT_DOMAIN must be set (run scripts/set_public_domain.sh)}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - frontend-net
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+  frontend:
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:
