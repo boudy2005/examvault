@@ -1,0 +1,12 @@
+# Azure VM + Managed Data Disk bind-mount override (/mnt/examvault-pgdata)
+# Usage (with Caddy HTTPS + MCP):
+#   docker compose -f compose.yaml -f compose.azure.yaml -f compose.https.yaml up --build -d
+services:
+  postgres:
+    volumes:
+      - /mnt/examvault-pgdata/pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+  document-service:
+    volumes:
+      - /mnt/examvault-pgdata/objects:/app/data/objects

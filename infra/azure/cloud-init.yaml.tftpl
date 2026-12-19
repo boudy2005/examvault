@@ -1,0 +1,80 @@
+#cloud-config
+# =============================================================================
+# ExamVault Azure VM Bootstrap (Ubuntu 24.04 LTS, Zero Secrets)
+# Prepares 2 GiB swap, Docker Engine + Compose v2, Azure CLI, LUN 0 data disk
+# mounted at /mnt/examvault-pgdata, and systemd RequiresMountsFor boot ordering.
+# =============================================================================
+package_update: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+  - jq
+
+runcmd:
+  - |
+    set -euo pipefail
+
+    # 1. Configure persistent 2 GiB swapfile (critical on 1 GiB Standard_B1s)
+    if [ ! -f /swapfile ]; then
+      fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+      chmod 600 /swapfile
+      mkswap /swapfile
+      swapon /swapfile
+      grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    fi
+
+    # 2. Install Docker Engine + official Compose v2 plugin (>= 2.24 for !reset)
+    if ! command -v docker >/dev/null 2>&1; then
+      curl -fsSL https://get.docker.com | sh
+    fi
+    usermod -aG docker ${admin_username} || true
+    systemctl enable docker
+
+    # 3. Install Azure CLI for Managed Identity Blob backups and deny tests
+    if ! command -v az >/dev/null 2>&1; then
+      curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+    fi
+
+    # 4. Wait up to 120s for LUN 0 persistent data disk, format once, mount by UUID
+    DATA_DEV=""
+    for _ in $(seq 1 60); do
+      if [ -b /dev/disk/azure/scsi1/lun0 ]; then
+        DATA_DEV="$(readlink -f /dev/disk/azure/scsi1/lun0)"
+        break
+      fi
+      BY_PATH="$(ls /dev/disk/by-path/*lun-0 2>/dev/null | head -n 1 || true)"
+      if [ -n "$BY_PATH" ] && [ -b "$BY_PATH" ]; then
+        DATA_DEV="$(readlink -f "$BY_PATH")"
+        break
+      fi
+      sleep 2
+    done
+
+    if [ -z "$DATA_DEV" ]; then
+      echo "ERROR: Azure LUN 0 data disk not detected within 120s" >&2
+      exit 1
+    fi
+
+    if ! blkid "$DATA_DEV" >/dev/null 2>&1; then
+      mkfs.ext4 -L examvault-data "$DATA_DEV"
+    fi
+
+    mkdir -p /mnt/examvault-pgdata
+    UUID="$(blkid -s UUID -o value "$DATA_DEV")"
+    if ! grep -q "UUID=$UUID" /etc/fstab && ! grep -q ' /mnt/examvault-pgdata ' /etc/fstab; then
+      echo "UUID=$UUID /mnt/examvault-pgdata ext4 defaults,nofail 0 2" >> /etc/fstab
+    fi
+    mount -a
+
+    mkdir -p /mnt/examvault-pgdata/pgdata /mnt/examvault-pgdata/objects
+    chown -R 1000:1000 /mnt/examvault-pgdata/objects
+
+    # 5. Prevent Docker from starting before /mnt/examvault-pgdata is mounted on reboot
+    mkdir -p /etc/systemd/system/docker.service.d
+    printf "[Unit]\nRequiresMountsFor=/mnt/examvault-pgdata\n" > /etc/systemd/system/docker.service.d/wait-ebs.conf
+    systemctl daemon-reload
+    systemctl restart docker
+
+    date -u +"%Y-%m-%dT%H:%M:%SZ cloud-init complete" > /var/log/examvault-cloud-init.done
