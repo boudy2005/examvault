@@ -13,7 +13,7 @@ flowchart TB
             subgraph AZ["Availability Zone: us-east-1a"]
                 subgraph PubSub["Public Subnet: examvault-subnet-public1-us-east-1a (subnet-04f3c7ccfe4b3cfd2 | 10.0.1.0/24)<br/>Route Table: examvault-rtb-public (rtb-0fb0d8e250a156665 -> 0.0.0.0/0 via IGW)"]
                     subgraph SG["Security Group: examvault-ec2-sg (sg-03874531fd5e462fe)<br/>Inbound: TCP 80 (0.0.0.0/0), TCP 22 (Admin /32) | Internal Ports 5432, 8001-8003 Closed"]
-                        subgraph EC2["EC2 Instance: examvault-ec2 (i-07b1500b8edda7c5a | t3.micro | Ubuntu 26.04 LTS)<br/>Public IP: 44.193.199.209 (initial 44.203.235.247) | Private IP: 10.0.1.143 | Root EBS: vol-01c5468d9d71c3f9d (16 GiB gp3 + 2 GiB Swap)"]
+                        subgraph EC2["EC2 Instance: examvault-ec2 (i-07b1500b8edda7c5a | ami-0bea84de378110048 | t3.micro | Ubuntu 26.04 LTS)<br/>Public IP: 34.239.251.251 (prev 44.193.199.209 / 44.203.235.247) | Private IP: 10.0.1.143 | Root EBS: vol-01c5468d9d71c3f9d (16 GiB gp3 + 2 GiB Swap)"]
                             subgraph FrontNet["Docker Bridge: frontend-net (DMZ Tier)"]
                                 Nginx["frontend (nginx:1.27-alpine)<br/>Published 0.0.0.0:80->80 | mem_limit: 64m<br/>Blocks /internal/* (403)"]
                             end
@@ -29,7 +29,7 @@ flowchart TB
                     end
                 end
 
-                subgraph PrivSub["Private Subnet: examvault-subnet-private1-us-east-1a (10.0.2.0/24)<br/>Route Table: rtb-0c604e7e5b56ac680 (10.0.0.0/16 local ONLY — No IGW / No NAT Gateway)"]
+                subgraph PrivSub["Private Subnet: examvault-subnet-private1-us-east-1a (subnet-0d89d190af72dbdd7 | 10.0.2.0/24)<br/>Route Table: rtb-0c604e7e5b56ac680 (10.0.0.0/16 local ONLY — No IGW / No NAT Gateway)"]
                     PrivTier["Reserved Private Data Tier<br/>Zero Direct Internet Route ($0 Idle Cost)"]
                 end
 
@@ -56,5 +56,5 @@ flowchart TB
     DocSvc ==>|"Bind Mount /mnt/examvault-pgdata/objects"| EBS
     EBS -.->|"aws ec2 create-snapshot"| Snap
     EC2 -.->|"Assumes Role via IMDSv2"| IAM
-    EC2 -->|"HTTPS AWS CLI / S3 API (backup_to_s3.sh)"| S3
+    EC2 -->|"HTTPS AWS CLI / S3 API"| S3
     Student -.->|"Temporary Presigned GET (200 OK; Direct URL -> 403)"| S3

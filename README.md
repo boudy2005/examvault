@@ -22,11 +22,11 @@ Only `frontend` publishes a host port (`80` on AWS EC2; `8080` default locally).
 
 | Service | Base Image (Pinned) | Internal Port | Host Port | Networks | Memory Cap | EC2 Steady / Active RAM | Persistent Storage |
 | :--- | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
-| **`frontend`** | `nginx:1.27-alpine` | `80` | `80` (AWS) / `8080` (Local) | `frontend-net` | `64m` | `5.0 MiB` / `6.4 MiB` | Stateless static SPA + reverse proxy (`403` on `/internal/*`) |
-| **`submission-review-service`** | `python:3.12-slim` (multi-stage, `appuser`) | `8001` | *None* | `frontend-net`, `backend-net` | `160m` | `24.3 MiB` / `51.9 MiB` | PostgreSQL `review_db` (`review_user`) |
-| **`catalog-service`** | `python:3.12-slim` (multi-stage, `appuser`) | `8002` | *None* | `frontend-net`, `backend-net` | `160m` | `26.5 MiB` / `60.0 MiB` | PostgreSQL `catalog_db` (`catalog_user`) |
-| **`document-service`** | `python:3.12-slim` (multi-stage, `appuser`) | `8003` | *None* | `backend-net` *only* | `160m` | `18.1 MiB` / `34.8 MiB` | Versioned PDF store (`v1.pdf`, `v2.pdf`, `metadata.json`) on EBS |
-| **`postgres`** | `postgres:16-alpine` | `5432` | *None* | `backend-net` *only* | `256m` | `18.5 MiB` / `29.2 MiB` | `review_db` & `catalog_db` (`db/init.sql` role/schema isolation) on EBS |
+| **`frontend`** | `nginx:1.27-alpine` | `80` | `80` (AWS) / `8080` (Local) | `frontend-net` | `64m` | `5.0 MiB` / `3.5 MiB` | Stateless static SPA + reverse proxy (`403` on `/internal/*`) |
+| **`submission-review-service`** | `python:3.12-slim` (multi-stage, `appuser`) | `8001` | *None* | `frontend-net`, `backend-net` | `160m` | `24.3 MiB` / `56.85 MiB` | PostgreSQL `review_db` (`review_user`) |
+| **`catalog-service`** | `python:3.12-slim` (multi-stage, `appuser`) | `8002` | *None* | `frontend-net`, `backend-net` | `160m` | `26.5 MiB` / `59.13 MiB` | PostgreSQL `catalog_db` (`catalog_user`) |
+| **`document-service`** | `python:3.12-slim` (multi-stage, `appuser`) | `8003` | *None* | `backend-net` *only* | `160m` | `18.1 MiB` / `38.6 MiB` | Versioned PDF store (`v1.pdf`, `v2.pdf`, `metadata.json`) on EBS |
+| **`postgres`** | `postgres:16-alpine` | `5432` | *None* | `backend-net` *only* | `256m` | `18.5 MiB` / `24.27 MiB` | `review_db` & `catalog_db` (`db/init.sql` role/schema isolation) on EBS |
 
 ---
 
@@ -65,8 +65,7 @@ examvault/
 ├── db/
 │   └── init.sql                 # Idempotent PostgreSQL 16 role, DB & public-schema isolation script
 ├── scripts/
-│   ├── aws_ops_check.sh         # Multi-service AWS CLI verification (STS/IAM, EC2, EBS, S3)
-│   └── backup_to_s3.sh          # Logical PostgreSQL + catalog JSON backup to versioned S3 + presign
+│   └── aws_ops_check.sh         # 42-line 4-service AWS CLI check (STS/IAM, EC2, EBS, S3)
 ├── docs/
 │   ├── Milestone_B.md           # Milestone B technical checkpoint index & existing evidence links
 │   ├── ExamVault_Technical_Report.md
@@ -90,7 +89,7 @@ examvault/
 
 - **Local Development:** Docker Engine 24+ and Docker Compose v2 (`docker compose version`).
 - **AWS Cloud Deployment:**
-  - Ubuntu 24.04 / 26.04 LTS EC2 instance (`t3.micro` with 2 GiB swap recommended) in a VPC public subnet with Security Group inbound `TCP 80` (`0.0.0.0/0`) and `TCP 22` (restricted to operator `/32` IP).
+  - Ubuntu 26.04.1 LTS EC2 instance (`ami-0bea84de378110048`, `t3.micro` with 2 GiB swap recommended) using native Ubuntu `docker.io` (`29.1.3`) + `docker-compose-v2` (`2.40.3`) packages (not upstream `docker-ce`/`docker-compose-plugin`), deployed in VPC public subnet `10.0.1.0/24` (`subnet-04f3c7ccfe4b3cfd2`) alongside reserved private subnet `10.0.2.0/24` (`subnet-0d89d190af72dbdd7`), with Security Group inbound `TCP 80` (`0.0.0.0/0`) and `TCP 22` (restricted to operator `/32` IP).
   - Attached dedicated Amazon EBS `gp3` volume formatted `ext4` and mounted at `/mnt/examvault-pgdata`.
   - Attached IAM Instance Profile (`LabInstanceProfile` / `LabRole` in AWS Academy Learner Lab, or custom least-privilege EC2 role) — **never store static AWS access keys on EC2**.
   - AWS CLI v2 installed on EC2 for S3 backups, EBS snapshots, and operational checks.
@@ -157,6 +156,7 @@ chmod 600 .env
 docker compose -f compose.yaml -f compose.aws.yaml up --build -d
 docker compose ps
 ```
+> *Historical Note:* Screenshot `aws_06` grepped `/mnt/examvault-pgdata` inside EC2's earlier `compose.yaml` copy before those two EBS bind mounts were separated cleanly into `compose.aws.yaml` in Git.
 
 ### 3. Provision Private Versioned S3 Archive & Run Backups
 ```bash
@@ -166,9 +166,8 @@ aws s3api put-public-access-block --bucket "$BUCKET" \
   --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 aws s3api put-bucket-versioning --bucket "$BUCKET" --versioning-configuration Status=Enabled
 
-chmod +x scripts/aws_ops_check.sh scripts/backup_to_s3.sh
-./scripts/backup_to_s3.sh --bucket "$BUCKET" --presign --redact-presign
-./scripts/aws_ops_check.sh --bucket "$BUCKET"
+chmod +x scripts/aws_ops_check.sh
+BUCKET="$BUCKET" ./scripts/aws_ops_check.sh
 ```
 
 ---
@@ -178,7 +177,7 @@ chmod +x scripts/aws_ops_check.sh scripts/backup_to_s3.sh
 Full results, timestamps, commands, and evidence pointers are recorded in [`docs/test_evidence_log.md`](docs/test_evidence_log.md):
 
 - **T1 (End-to-End Browser Workflow):** Upload `docs/samples/CSE363_Sample_Midterm_2026.pdf` -> unlock Reviewer Queue -> Approve & Publish -> confirm `1 verified exam` and PDF download (`evidence/screenshots/aws_08_t1_live_app_published.png`).
-- **T2 (Container Cooperation & RAM Budget):** All 5 services `(healthy)`, `182.1 MiB` active / `92.3 MiB` steady-state RAM (`evidence/logs/02_t2_containers_healthy.txt`).
+- **T2 (Container Cooperation & RAM Budget):** All 5 services `(healthy)`, `182.35 MiB` active / `92.3 MiB` steady-state RAM (`evidence/logs/02_t2_containers_healthy.txt`).
 - **T3 (EBS Persistence):** Full `docker compose down && docker compose up -d` retains PostgreSQL rows and PDF files (`evidence/logs/04_t3_ebs_persistence.txt`).
 - **T4 (S3 Versioning & Presigned Access):** Direct HTTPS object access blocked (`403 Forbidden`), v1 recovered by `VersionId`, 900s presigned `GET` succeeds (`200 OK`) (`evidence/logs/08_t4_s3_versioning_presigned.txt`).
 - **T5 (EBS Snapshot & Read-Only Restore):** Snapshot `snap-01d39f072f7f4410b` restored to temporary volume, mounted `-o ro,noload`, verified, and deleted (`evidence/logs/09_t5_ebs_snapshot_restore.txt`).
@@ -191,7 +190,7 @@ Full results, timestamps, commands, and evidence pointers are recorded in [`docs
 ## Troubleshooting Guide
 
 - **`"This site can't be reached"` After Stopping/Starting EC2 in AWS Academy Learner Lab:**
-  1. **Dynamic IPv4 & HTTPS Link Trap:** Without an Elastic IP, stopping and starting EC2 assigns a new Public IPv4 (e.g., `44.203.235.247` -> `44.193.199.209`). In the AWS EC2 Console, clicking the **"open address"** link defaults to `https://` (closed TCP port `443`); always open **`http://<ACTIVE_EC2_IP>`** explicitly over HTTP port `80`.
+  1. **Dynamic IPv4 & HTTPS Link Trap:** Without an Elastic IP, stopping and starting EC2 assigns a new Public IPv4 (e.g., `44.203.235.247` -> `44.193.199.209` -> `34.239.251.251`). In the AWS EC2 Console, clicking the **"open address"** link defaults to `https://` (closed TCP port `443`); always open **`http://<ACTIVE_EC2_IP>`** explicitly over HTTP port `80`.
   2. **EBS Mount vs. Docker Boot Order:** Ensure `/etc/systemd/system/docker.service.d/wait-ebs.conf` sets `RequiresMountsFor=/mnt/examvault-pgdata` so `docker.service` never starts containers before `/dev/nvme1n1` is mounted.
 - **`502 Bad Gateway` or `504 Gateway Time-out` on `/api/catalog/*` or `/api/submissions/*`:**
   Check `docker compose ps -a` and `docker compose logs --tail 20 frontend`. Nginx resolves Docker DNS via `127.0.0.11 valid=10s`; if an upstream container stopped, restart it (`docker compose up -d`) and wait ~10–15 seconds for its healthcheck to pass.

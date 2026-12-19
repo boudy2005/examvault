@@ -1,92 +1,63 @@
-PS C:\Users\abdel\examvault> ssh ubuntu@44.193.199.209 "cd ~/examvault && ./scripts/backup_to_s3.sh && ./scripts/aws_ops_check.sh && echo EXIT_CODE=\$?"
-ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/backup_to_s3.sh && ./scripts/aws_ops_check.sh && echo EXIT_CODE=$?
-[1/4] Dumping isolated PostgreSQL databases from 'examvault-postgres-1'...
-[2/4] Exporting verified exam catalog JSON from 'http://127.0.0.1/api/catalog/exams'...
-[3/4] Uploading backups to private versioned bucket s3://examvault-archive-645450316037/backups/...
-[4/4] Verifying latest S3 object versions...
----------------------------------------------------------------------------------------------------------------------------------
-|                                                      ListObjectVersions                                                       |
-+----------+------------------------------------------+----------------------------+-------+------------------------------------+
-| IsLatest |                   Key                    |       LastModified         | Size  |             VersionId              |
-+----------+------------------------------------------+----------------------------+-------+------------------------------------+
-|  True    |  backups/examvault_catalog_export.json   |  2026-12-17T18:12:39+00:00 |  409  |  N9gNupQU.uHhhiX0XJwBzf0u.ycyac5l  |
-|  False   |  backups/examvault_catalog_export.json   |  2026-12-17T18:10:45+00:00 |  409  |  kRWfkToraj9VsqYWOhueMgTaIz1YSi6G  |
-|  False   |  backups/examvault_catalog_export.json   |  2026-12-17T14:35:53+00:00 |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
-|  True    |  backups/examvault_catalog_export.txt    |  2026-12-17T14:33:37+00:00 |  548  |  QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86  |
-|  False   |  backups/examvault_catalog_export.txt    |  2026-12-17T14:33:35+00:00 |  457  |  FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur  |
-|  True    |  backups/examvault_postgres_dump.sql.gz  |  2026-12-17T18:12:38+00:00 |  1463 |  pO4kyBwubHKe6CfovEDxn.H8kiYfAEBQ  |
-+----------+------------------------------------------+----------------------------+-------+------------------------------------+
-[SUCCESS] Backup completed at 2026-12-17T18:12:36Z.
-========================================================================
- ExamVault AWS Operations & Security Verification
- Timestamp (UTC): 2026-12-17T18:12:39Z | Region: us-east-1
-========================================================================
-
-[1/4] Checking IAM Instance Profile / STS Caller Identity...
-      Account : 645450316037
-      ARN     : arn:aws:sts::645450316037:assumed-role/LabRole/i-07b1500b8edda7c5a
-      [PASS] Authenticated via temporary IAM role credentials (zero static keys).
-
-[2/4] Checking Amazon EC2 Instance (i-07b1500b8edda7c5a)...
+PS C:\Users\abdel\examvault> ssh -o StrictHostKeyChecking=accept-new ubuntu@34.239.251.251 "cd ~/examvault && ./scripts/aws_ops_check.sh && echo EXIT_CODE=\$?"
+ubuntu@ip-10-0-1-143:~/examvault$ ./scripts/aws_ops_check.sh && echo EXIT_CODE=$?
+=== [1/4] STS / IAM Identity ===
+-----------------------------------------------------------------------------------
+|                                GetCallerIdentity                                |
++---------+-----------------------------------------------------------------------+
+|  Account|  645450316037                                                         |
+|  Arn    |  arn:aws:sts::645450316037:assumed-role/LabRole/i-07b1500b8edda7c5a   |
+|  UserId |  AROAZMR6WHECSH4ZXYAL7:i-07b1500b8edda7c5a                            |
++---------+-----------------------------------------------------------------------+
+=== [2/4] EC2 Instance (i-07b1500b8edda7c5a) ===
 ---------------------------------------
 |          DescribeInstances          |
-+-------------+-----------------------+
-|  AZ         |  us-east-1a           |
-|  InstanceId |  i-07b1500b8edda7c5a  |
-|  PrivateIP  |  10.0.1.143           |
-|  PublicIP   |  44.193.199.209       |
-|  State      |  running              |
-|  Type       |  t3.micro             |
-+-------------+-----------------------+
-      Status Checks -> SystemStatus: ok | InstanceStatus: ok
-      [PASS] EC2 instance is running and healthy.
-
-[3/4] Checking Amazon EBS Volume (vol-093777f2fb4f5b5a4) & Snapshots...
-------------------------------------------
-|             DescribeVolumes            |
-+--------------+-------------------------+
-|  AttachState |  attached               |
-|  AttachedTo  |  i-07b1500b8edda7c5a    |
-|  SizeGiB     |  10                     |
-|  State       |  in-use                 |
-|  Type        |  gp3                    |
-|  VolumeId    |  vol-093777f2fb4f5b5a4  |
-+--------------+-------------------------+
-      Completed EBS Snapshots for vol-093777f2fb4f5b5a4:
-----------------------------------------------------
-|                 DescribeSnapshots                |
-+-------------+------------------------------------+
-|  Progress   |  100%                              |
-|  SizeGiB    |  10                                |
-|  SnapshotId |  snap-01d39f072f7f4410b            |
-|  Started    |  2026-12-17T14:33:46.685000+00:00  |
-|  State      |  completed                         |
-+-------------+------------------------------------+
-      [PASS] Persistent EBS volume is attached (in-use) and snapshot inventory retrieved.
-
-[4/4] Checking Amazon S3 Bucket (examvault-archive-645450316037)...
-      PublicAccessBlockConfiguration: {
-    "BlockPublicAcls": true,
-    "IgnorePublicAcls": true,
-    "BlockPublicPolicy": true,
-    "RestrictPublicBuckets": true
-}
-      Bucket Versioning Status: Enabled
-      Latest S3 Object Versions under 'backups/':
---------------------------------------------------------------------------------------------------------------------------------
-|                                                      ListObjectVersions                                                      |
-+----------+-----------------------------------------+----------------------------+-------+------------------------------------+
-| IsLatest |                   Key                   |       LastModified         | Size  |             VersionId              |
-+----------+-----------------------------------------+----------------------------+-------+------------------------------------+
-|  True    |  backups/examvault_catalog_export.json  |  2026-12-17T18:12:39+00:00 |  409  |  N9gNupQU.uHhhiX0XJwBzf0u.ycyac5l  |
-|  False   |  backups/examvault_catalog_export.json  |  2026-12-17T18:10:45+00:00 |  409  |  kRWfkToraj9VsqYWOhueMgTaIz1YSi6G  |
-|  False   |  backups/examvault_catalog_export.json  |  2026-12-17T14:35:53+00:00 |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
-|  True    |  backups/examvault_catalog_export.txt   |  2026-12-17T14:33:37+00:00 |  548  |  QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86  |
-|  False   |  backups/examvault_catalog_export.txt   |  2026-12-17T14:33:35+00:00 |  457  |  FEY.gnJrwst9cp78CknOJ39Vh9Vxf6ur  |
-+----------+-----------------------------------------+----------------------------+-------+------------------------------------+
-      [PASS] S3 Block Public Access and Versioning verified.
-
-========================================================================
- [SUCCESS] All ExamVault AWS operational & security checks passed (0).
-========================================================================
++-----------+-------------------------+
+|  AMI      |  ami-0bea84de378110048  |
+|  Id       |  i-07b1500b8edda7c5a    |
+|  PublicIP |  34.239.251.251         |
+|  State    |  running                |
+|  Type     |  t3.micro               |
++-----------+-------------------------+
+=== [3/4] EBS Volume (vol-093777f2fb4f5b5a4) & Snapshots ===
+--------------------------------------------------------
+|                    DescribeVolumes                   |
++------------------------+----------+---------+--------+
+|           Id           | SizeGiB  |  State  | Type   |
++------------------------+----------+---------+--------+
+|  vol-093777f2fb4f5b5a4 |  10      |  in-use |  gp3   |
++------------------------+----------+---------+--------+
+----------------------------------------------------------------
+|                       DescribeSnapshots                      |
++-------------------------+-----------+----------+-------------+
+|           Id            | Progress  | SizeGiB  |    State    |
++-------------------------+-----------+----------+-------------+
+|  snap-01d39f072f7f4410b |  100%     |  10      |  completed  |
++-------------------------+-----------+----------+-------------+
+=== [4/4] S3 Bucket (examvault-archive-645450316037) ===
+-------------------------------------
+|       GetPublicAccessBlock        |
++-----------------------------------+
+|| PublicAccessBlockConfiguration  ||
+|+-------------------------+-------+|
+||  BlockPublicAcls        |  True ||
+||  BlockPublicPolicy      |  True ||
+||  IgnorePublicAcls       |  True ||
+||  RestrictPublicBuckets  |  True ||
+|+-------------------------+-------+|
+-----------------------
+| GetBucketVersioning |
++---------+-----------+
+|  Status |  Enabled  |
++---------+-----------+
+---------------------------------------------------------------------------------------------------
+|                                       ListObjectVersions                                        |
++----------+-----------------------------------------+-------+------------------------------------+
+| IsLatest |                   Key                   | Size  |             VersionId              |
++----------+-----------------------------------------+-------+------------------------------------+
+|  True    |  backups/examvault_catalog_export.json  |  409  |  N9gNupQU.uHhhiX0XJwBzf0u.ycyac5l  |
+|  False   |  backups/examvault_catalog_export.json  |  409  |  kRWfkToraj9VsqYWOhueMgTaIz1YSi6G  |
+|  False   |  backups/examvault_catalog_export.json  |  409  |  ePxd.AWWCqqvzruVhZ1hmhCiCDV8ChxJ  |
+|  True    |  backups/examvault_catalog_export.txt   |  548  |  QlRn_1eeLDBmF3jHQk2Bn2Lf..Ym1k86  |
++----------+-----------------------------------------+-------+------------------------------------+
+[PASS] All 4 AWS checks (STS, EC2, EBS, S3) succeeded.
 EXIT_CODE=0
