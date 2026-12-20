@@ -137,7 +137,9 @@
     agentChatBanner: document.getElementById("agent-chat-banner"),
     agentChatOutput: document.getElementById("agent-chat-output"),
     agentChatReply: document.getElementById("agent-chat-reply"),
-    agentChatTools: document.getElementById("agent-chat-tools")
+    agentChatTools: document.getElementById("agent-chat-tools"),
+    agentToolTrace: document.getElementById("agent-tool-trace"),
+    agentExampleMultistep: document.getElementById("agent-example-multistep")
   };
 
   function formatDate(isoString) {
@@ -1124,7 +1126,10 @@
       const status = await fetchJson("/agent/status");
       if (status && status.enabled) {
         els.agentChatPanel.hidden = false;
-        els.agentModelLabel.textContent = status.model ? `Model: ${status.model}` : "MCP connected";
+        const providerPart = status.provider ? `${status.provider} / ` : "";
+        els.agentModelLabel.textContent = status.model
+          ? `MCP Agent (${providerPart}${status.model})`
+          : "MCP connected";
       }
     } catch (_) {
       // Keep panel hidden if mcp-service or agent is disabled/offline.
@@ -1147,12 +1152,43 @@
         body: JSON.stringify({ message })
       });
       els.agentChatReply.textContent = data.reply || "Done.";
+      const discovered = Array.isArray(data.discovered_tools) ? data.discovered_tools : [];
       const used = Array.isArray(data.tools_used) ? data.tools_used : [];
-      if (used.length > 0) {
-        els.agentChatTools.textContent = `MCP tools used: ${used.join(", ")}`;
+      const trace = Array.isArray(data.tool_trace) ? data.tool_trace : [];
+
+      if (discovered.length > 0 || used.length > 0) {
+        const parts = [];
+        if (discovered.length > 0) {
+          parts.push(`Discovered via MCP: ${discovered.join(", ")}`);
+        }
+        if (used.length > 0) {
+          parts.push(`Called (${used.length}): ${used.join(" -> ")}`);
+        }
+        els.agentChatTools.textContent = parts.join(" | ");
         els.agentChatTools.hidden = false;
       } else {
         els.agentChatTools.hidden = true;
+      }
+
+      if (els.agentToolTrace) {
+        els.agentToolTrace.replaceChildren();
+        if (trace.length > 0) {
+          for (const step of trace) {
+            const li = document.createElement("li");
+            li.className = "agent-trace-item tabular-data";
+            const head = document.createElement("div");
+            head.className = "agent-trace-head";
+            head.textContent = `Step ${step.step}: ${step.tool}(${JSON.stringify(step.arguments || {})}) [${step.status}]`;
+            const detail = document.createElement("div");
+            detail.className = "cell-muted";
+            detail.textContent = step.result_summary || "";
+            li.append(head, detail);
+            els.agentToolTrace.appendChild(li);
+          }
+          els.agentToolTrace.hidden = false;
+        } else {
+          els.agentToolTrace.hidden = true;
+        }
       }
       els.agentChatOutput.hidden = false;
     } catch (err) {
@@ -1532,6 +1568,13 @@
 
     if (els.agentChatForm) {
       els.agentChatForm.addEventListener("submit", handleAgentChatSubmit);
+    }
+    if (els.agentExampleMultistep) {
+      els.agentExampleMultistep.addEventListener("click", () => {
+        els.agentChatInput.value =
+          "Search verified CSE363 exams, check the status of the top match, and request a human review to verify Question 2.";
+        els.agentChatInput.focus();
+      });
     }
   }
 

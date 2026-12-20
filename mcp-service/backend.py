@@ -90,14 +90,22 @@ async def search_catalog(
     return {"total": total, "items": items}
 
 
-async def get_submission_status(submission_id: int) -> dict[str, Any]:
-    """Retrieve submission status and review requests via internal route."""
+async def get_submission_status(
+    submission_id: int,
+    *,
+    requested_by: str | None = None,
+) -> dict[str, Any]:
+    """Retrieve submission status and caller-scoped review requests via internal route."""
     headers = {"X-Internal-Token": settings.internal_api_token}
+    params: dict[str, str] = {}
+    if requested_by:
+        params["requested_by"] = requested_by
     try:
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
             resp = await client.get(
                 f"{settings.submission_service_url}/internal/submissions/{submission_id}/status",
                 headers=headers,
+                params=params,
             )
     except httpx.HTTPError as exc:
         raise ToolError("ExamVault backend unavailable") from exc

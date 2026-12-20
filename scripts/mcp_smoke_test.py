@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """End-to-end MCP verification script for ExamVault (local HTTP or cloud HTTPS).
 
-Tests M1 through M6 (+ optional --rate-limit-test):
-  M1  tools/list returns exactly search_exams, check_solution_status, request_solution_review
-  M2  Missing / invalid Bearer tokens return HTTP 401 on /mcp
-  M3  search_exams returns Verified submission B (with working PDF download_url) and excludes Pending A
-  M4  check_solution_status returns Pending for A and isError=True for a nonexistent ID
-  M5  request_solution_review creates an Open request attributed to the client token;
-      reviewer resolves it via PATCH /api/submissions/review-requests/{id};
-      check_solution_status reflects Resolved status
-  M6  Direct external probe to /internal/review-requests returns HTTP 403 at Nginx
+Verifies all CSE363 AI Agent & MCP Bonus requirements:
+  M1   tools/list returns exact 3 tools (search_exams, check_solution_status, request_solution_review)
+  M2   Missing / invalid Bearer tokens return HTTP 401 on /mcp
+  M2b  Read-only token (role=readonly) succeeds on read tools and is DENIED on request_solution_review
+  M3   search_exams returns Verified submission B (with %PDF- download_url) and excludes Pending A
+  M4   check_solution_status returns Pending for A (no object_key) and isError=True for nonexistent ID
+  M5   request_solution_review creates Open request attributed to caller; reviewer resolves it; MCP reflects Resolved
+  M5b  Per-user data isolation: a second student token CANNOT see Caller 1's review requests
+  M6   External /internal/review-requests blocked with HTTP 403 at Nginx (+ optional HTTP 429 burst check)
 """
 
 from __future__ import annotations
@@ -56,6 +56,8 @@ async def run_tests(
     mcp_url: str,
     token: str,
     expected_client: str | None,
+    readonly_token: str,
+    second_token: str,
     base_url: str,
     passcode: str,
     rate_limit_test: bool,
@@ -71,7 +73,6 @@ async def run_tests(
     rev_headers = {"X-Reviewer-Passcode": passcode} if passcode else {}
 
     async with httpx.AsyncClient(timeout=20.0) as http:
-        # Setup: create submission A (Pending) and submission B (Verified)
         resp_a = await http.post(
             f"{base}/api/submissions",
             data={
@@ -133,7 +134,8 @@ async def run_tests(
         )
         check(r_internal.status_code == 403, f"M6: External /internal/review-requests blocked with 403 (got {r_internal.status_code})")
 
-    # Official MCP Streamable HTTP client checks (M1, M3, M4, M5)
+    # Primary student MCP client (M1, M3, M4, M5)
+    req_id = 0
     async with httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token}"},
         timeout=20.0,
@@ -146,7 +148,7 @@ async def run_tests(
             async with ClientSession(read_stream, write_stream) as session:
                 await session.initialize()
 
-                # M1: tools/list exact set
+                # M1
                 listed = await session.list_tools()
                 tool_names = {tool.name for tool in listed.tools}
                 check(
@@ -154,7 +156,7 @@ async def run_tests(
                     f"M1: tools/list returned exact 3 tools: {sorted(tool_names)}",
                 )
 
-                # M3: search_exams includes Verified B and excludes Pending A
+                # M3
                 search_res = await session.call_tool(
                     "search_exams",
                     {"course_code": "cse363", "limit": 50},
@@ -174,7 +176,7 @@ async def run_tests(
                     f"M3: download_url ({item_b['download_url']}) returned 200 OK with %PDF- bytes",
                 )
 
-                # M4: check_solution_status on Pending A & nonexistent ID
+                # M4
                 status_a = await session.call_tool("check_solution_status", {"submission_id": sub_a_id})
                 check(not status_a.isError, f"M4: check_solution_status(#{sub_a_id}) succeeded")
                 status_a_data = _parse_tool_result(status_a)
@@ -191,7 +193,7 @@ async def run_tests(
                     "M4: Nonexistent submission_id=999999 returned MCP isError=True",
                 )
 
-                # M5: request_solution_review -> reviewer list + resolve -> re-check via MCP
+                # M5: create review request as Caller 1
                 req_msg = "Question 2 answer looks wrong, please re-check"
                 req_res = await session.call_tool(
                     "request_solution_review",
@@ -207,36 +209,94 @@ async def run_tests(
                     f"M5: Review request #{req_id} created Open, requested_by='{req_data.get('requested_by')}'",
                 )
 
-                async with httpx.AsyncClient(timeout=15.0) as rev_http:
-                    list_r = await rev_http.get(
-                        f"{base}/api/submissions/review-requests",
-                        headers=rev_headers,
+    # M5b: Per-user data scoping — Caller 2 (different student token) must NOT see Caller 1's request
+    if second_token:
+        async with httpx.AsyncClient(
+            headers={"Authorization": f"Bearer {second_token}"},
+            timeout=20.0,
+        ) as mcp_http2:
+            async with streamable_http_client(mcp_url, http_client=mcp_http2) as (
+                r2,
+                w2,
+                _,
+            ):
+                async with ClientSession(r2, w2) as session2:
+                    await session2.initialize()
+                    s2 = await session2.call_tool("check_solution_status", {"submission_id": sub_a_id})
+                    check(not s2.isError, "M5b: Second user check_solution_status succeeded")
+                    s2_data = _parse_tool_result(s2)
+                    leaked = [r for r in s2_data.get("review_requests", []) if int(r["id"]) == req_id]
+                    check(
+                        len(leaked) == 0,
+                        f"M5b: Per-user isolation enforced — second user CANNOT see Caller 1's request #{req_id}",
                     )
-                    check(list_r.status_code == 200, "M5: Reviewer listed /api/submissions/review-requests (200)")
-                    req_ids = {int(r["id"]) for r in list_r.json().get("items", [])}
-                    check(req_id in req_ids, f"M5: Review request #{req_id} visible in Reviewer Queue API")
 
-                    resolve_r = await rev_http.patch(
-                        f"{base}/api/submissions/review-requests/{req_id}",
-                        headers=rev_headers,
-                        json={
-                            "status": "Resolved",
-                            "resolution_note": "Checked Q2 and confirmed solution.",
-                        },
+    # M2b: Read-only token least privilege — read succeeds, write DENIED
+    if readonly_token:
+        async with httpx.AsyncClient(
+            headers={"Authorization": f"Bearer {readonly_token}"},
+            timeout=20.0,
+        ) as mcp_ro:
+            async with streamable_http_client(mcp_url, http_client=mcp_ro) as (
+                r_ro,
+                w_ro,
+                _,
+            ):
+                async with ClientSession(r_ro, w_ro) as session_ro:
+                    await session_ro.initialize()
+                    ro_read = await session_ro.call_tool("search_exams", {"course_code": "CSE363"})
+                    check(not ro_read.isError, "M2b: Read-only token permitted on search_exams")
+                    ro_write = await session_ro.call_tool(
+                        "request_solution_review",
+                        {"submission_id": sub_a_id, "message": "Read-only token must be denied"},
                     )
                     check(
-                        resolve_r.status_code == 200 and resolve_r.json().get("status") == "Resolved",
-                        f"M5: Reviewer resolved request #{req_id}",
+                        bool(ro_write.isError),
+                        "M2b: Least-privilege enforced — read-only token DENIED on request_solution_review",
                     )
 
-                status_after = await session.call_tool("check_solution_status", {"submission_id": sub_a_id})
+    # Reviewer resolves Caller 1's request, and Caller 1 sees Resolved status via MCP
+    async with httpx.AsyncClient(timeout=15.0) as rev_http:
+        list_r = await rev_http.get(
+            f"{base}/api/submissions/review-requests",
+            headers=rev_headers,
+        )
+        check(list_r.status_code == 200, "M5: Reviewer listed /api/submissions/review-requests (200)")
+        req_ids = {int(r["id"]) for r in list_r.json().get("items", [])}
+        check(req_id in req_ids, f"M5: Review request #{req_id} visible in Reviewer Queue API")
+
+        resolve_r = await rev_http.patch(
+            f"{base}/api/submissions/review-requests/{req_id}",
+            headers=rev_headers,
+            json={
+                "status": "Resolved",
+                "resolution_note": "Checked Q2 and confirmed solution.",
+            },
+        )
+        check(
+            resolve_r.status_code == 200 and resolve_r.json().get("status") == "Resolved",
+            f"M5: Reviewer resolved request #{req_id}",
+        )
+
+    async with httpx.AsyncClient(
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=20.0,
+    ) as mcp_http3:
+        async with streamable_http_client(mcp_url, http_client=mcp_http3) as (
+            r3,
+            w3,
+            _,
+        ):
+            async with ClientSession(r3, w3) as session3:
+                await session3.initialize()
+                status_after = await session3.call_tool("check_solution_status", {"submission_id": sub_a_id})
                 after_data = _parse_tool_result(status_after)
                 matching_reqs = [
                     r for r in after_data.get("review_requests", []) if int(r["id"]) == req_id
                 ]
                 check(
                     bool(matching_reqs) and matching_reqs[0].get("status") == "Resolved",
-                    f"M5: check_solution_status(#{sub_a_id}) reflects Resolved request #{req_id}",
+                    f"M5: Caller 1 check_solution_status(#{sub_a_id}) reflects Resolved request #{req_id}",
                 )
 
     if rate_limit_test:
@@ -268,12 +328,22 @@ def main() -> None:
     parser.add_argument(
         "--token",
         default=os.getenv("EXAMVAULT_MCP_TOKEN", ""),
-        help="Bearer token (or set EXAMVAULT_MCP_TOKEN)",
+        help="Primary student Bearer token (or set EXAMVAULT_MCP_TOKEN)",
     )
     parser.add_argument(
         "--expected-client",
         default=None,
-        help="Optional expected client name for requested_by assertion",
+        help="Expected client name for requested_by assertion",
+    )
+    parser.add_argument(
+        "--readonly-token",
+        default=os.getenv("EXAMVAULT_MCP_READONLY_TOKEN", ""),
+        help="Optional readonly role token to verify write-tool denial (M2b)",
+    )
+    parser.add_argument(
+        "--second-token",
+        default=os.getenv("EXAMVAULT_MCP_SECOND_TOKEN", ""),
+        help="Optional second student token to verify per-user data isolation (M5b)",
     )
     parser.add_argument("--base-url", default="http://localhost:8080", help="ExamVault web base URL")
     parser.add_argument(
@@ -284,7 +354,7 @@ def main() -> None:
     parser.add_argument(
         "--rate-limit-test",
         action="store_true",
-        help="Also send a burst of 65 authenticated requests to verify HTTP 429 rate limiting",
+        help="Send a burst of 65 authenticated requests to verify HTTP 429 rate limiting",
     )
     args = parser.parse_args()
 
@@ -297,6 +367,8 @@ def main() -> None:
             mcp_url=args.url,
             token=args.token,
             expected_client=args.expected_client,
+            readonly_token=args.readonly_token,
+            second_token=args.second_token,
             base_url=args.base_url,
             passcode=args.passcode,
             rate_limit_test=args.rate_limit_test,

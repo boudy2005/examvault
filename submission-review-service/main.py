@@ -622,8 +622,24 @@ def update_review_request(
 )
 def internal_submission_status(
     submission_id: int = Path(..., ge=1),
+    requested_by: Optional[str] = Query(default=None),
 ) -> dict[str, Any]:
-    """Internal status lookup for mcp-service (intentionally omits object_key)."""
+    """Internal status lookup for mcp-service (intentionally omits object_key).
+
+    When ``requested_by`` is provided (non-reviewer MCP callers), ``review_requests``
+    are strictly scoped at the database query level to that caller so one user can
+    never read another user's review requests.
+    """
+    scoped_client: Optional[str] = None
+    if requested_by is not None and requested_by.strip():
+        cleaned_caller = requested_by.strip()
+        if not _REQUESTED_BY_PATTERN.fullmatch(cleaned_caller):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid requested_by filter",
+            )
+        scoped_client = cleaned_caller
+
     ensure_schema_ready()
 
     with get_connection() as conn:
@@ -650,16 +666,29 @@ def internal_submission_status(
             if sub is None:
                 raise HTTPException(status_code=404, detail="Submission not found")
 
-            cur.execute(
-                """
-                SELECT *
-                FROM review_requests
-                WHERE submission_id = %s
-                ORDER BY created_at DESC, id DESC
-                LIMIT 20
-                """,
-                (submission_id,),
-            )
+            if scoped_client is not None:
+                cur.execute(
+                    """
+                    SELECT *
+                    FROM review_requests
+                    WHERE submission_id = %s
+                      AND requested_by = %s
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 20
+                    """,
+                    (submission_id, scoped_client),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT *
+                    FROM review_requests
+                    WHERE submission_id = %s
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 20
+                    """,
+                    (submission_id,),
+                )
             req_rows = cur.fetchall()
 
     # Reuse serializer field formatting without exposing object_key.

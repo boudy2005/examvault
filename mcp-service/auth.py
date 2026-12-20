@@ -1,4 +1,4 @@
-"""Pure ASGI Bearer-token authentication and sliding-window rate limiting."""
+"""Pure ASGI Bearer-token authentication, role mapping, and rate limiting."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import logging
 import time
 from typing import Any, Awaitable, Callable
 
-from config import settings
+from config import ClientIdentity, settings
 
 logger = logging.getLogger("mcp-service.auth")
 
@@ -19,11 +19,14 @@ _WINDOW_SECONDS = 60.0
 _AGENT_IP_RATE_LIMIT_PER_MIN = 10
 
 
-def match_bearer_token(auth_header: str | None, tokens: dict[str, str]) -> str | None:
-    """Validate ``Authorization: Bearer <token>`` across every configured token.
+def match_bearer_token(
+    auth_header: str | None,
+    identities: dict[str, ClientIdentity],
+) -> ClientIdentity | None:
+    """Validate ``Authorization: Bearer <token>`` across every configured identity.
 
     Always compares against all configured tokens via ``hmac.compare_digest``
-    without early exit to reduce timing leakage.
+    without early exit to reduce timing leakage. Never logs secret values.
     """
     if not auth_header:
         return None
@@ -34,11 +37,11 @@ def match_bearer_token(auth_header: str | None, tokens: dict[str, str]) -> str |
     if not candidate:
         return None
 
-    matched_client: str | None = None
-    for client_name, expected in tokens.items():
-        if hmac.compare_digest(candidate, expected.encode("utf-8")):
-            matched_client = client_name
-    return matched_client
+    matched: ClientIdentity | None = None
+    for identity in identities.values():
+        if hmac.compare_digest(candidate, identity.token.encode("utf-8")):
+            matched = identity
+    return matched
 
 
 class SlidingWindowLimiter:
@@ -101,7 +104,7 @@ async def _send_json(
 
 
 class BearerAuthMiddleware:
-    """Enforce per-client Bearer auth and sliding-window rate limits on MCP routes."""
+    """Enforce per-user/role Bearer auth and sliding-window rate limits on MCP routes."""
 
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
@@ -109,7 +112,6 @@ class BearerAuthMiddleware:
         self._agent_ip_limiter = SlidingWindowLimiter(_AGENT_IP_RATE_LIMIT_PER_MIN)
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        # Forward lifespan and any non-HTTP scopes untouched.
         if scope.get("type") != "http":
             await self._app(scope, receive, send)
             return
@@ -117,12 +119,10 @@ class BearerAuthMiddleware:
         method = str(scope.get("method", "GET")).upper()
         path = str(scope.get("path", "/"))
 
-        # Unauthenticated health & agent status probes.
         if method == "GET" and path in ("/healthz", "/agent/status"):
             await self._app(scope, receive, send)
             return
 
-        # Optional in-app agent endpoint uses per-IP rate limiting (no MCP token exposed to browsers).
         if method == "POST" and path == "/agent/chat":
             client_ip = _extract_client_ip(scope)
             if not self._agent_ip_limiter.allow(client_ip):
@@ -142,11 +142,10 @@ class BearerAuthMiddleware:
             await self._app(scope, receive, send)
             return
 
-        # All MCP and other routes require a valid per-client Bearer token.
         auth_header = _extract_header(scope, b"authorization")
-        client_name = match_bearer_token(auth_header, settings.tokens)
-        if client_name is None:
-            logger.info("client=anonymous method=%s path=%s status=401", method, path)
+        identity = match_bearer_token(auth_header, settings.identities)
+        if identity is None:
+            logger.info("client=anonymous role=none method=%s path=%s status=401", method, path)
             await _send_json(
                 send,
                 401,
@@ -155,8 +154,14 @@ class BearerAuthMiddleware:
             )
             return
 
-        if not self._client_limiter.allow(client_name):
-            logger.info("client=%s method=%s path=%s status=429", client_name, method, path)
+        if not self._client_limiter.allow(identity.name):
+            logger.info(
+                "client=%s role=%s method=%s path=%s status=429",
+                identity.name,
+                identity.role,
+                method,
+                path,
+            )
             await _send_json(
                 send,
                 429,
@@ -165,7 +170,9 @@ class BearerAuthMiddleware:
             )
             return
 
-        scope.setdefault("state", {})["mcp_client"] = client_name
+        state = scope.setdefault("state", {})
+        state["mcp_client"] = identity.name
+        state["mcp_role"] = identity.role
 
         status_holder = {"code": 500}
 
@@ -178,8 +185,9 @@ class BearerAuthMiddleware:
             await self._app(scope, receive, _logging_send)
         finally:
             logger.info(
-                "client=%s method=%s path=%s status=%d",
-                client_name,
+                "client=%s role=%s method=%s path=%s status=%d",
+                identity.name,
+                identity.role,
                 method,
                 path,
                 status_holder["code"],

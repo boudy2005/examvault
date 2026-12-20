@@ -1278,3 +1278,24 @@ body.is-scrolled .site-header {
   margin: 0 0 0.4rem;
   white-space: pre-wrap;
 }
+
+.agent-examples {
+  margin-top: 0.45rem;
+}
+
+.agent-trace-list {
+  margin: 0.65rem 0 0;
+  padding-left: 1.25rem;
+  border-top: 1px solid #d9e2ec;
+  padding-top: 0.6rem;
+}
+
+.agent-trace-item {
+  margin-bottom: 0.45rem;
+  font-size: 0.85rem;
+}
+
+.agent-trace-head {
+  font-weight: 600;
+  color: #0f1c2e;
+}

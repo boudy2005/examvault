@@ -1,55 +1,51 @@
 flowchart TB
-    subgraph Clients["External Clients & AI Agents"]
-        Browser["Students & Reviewers<br/>HTTPS :443"]
-        AIClient["Gemini CLI / MCP Inspector<br/>HTTPS :443 /mcp (Bearer Token)"]
+    subgraph ExternalClients["Three External / Application MCP Clients (Same Remote Server)"]
+        AppAgent["1. Application AI Agent<br/>In-App 'Ask ExamVault AI'<br/>Dynamic MCP Tool Discovery + Loop<br/>Bearer: app-agent (student)"]
+        Claude["2. Claude Custom Connector<br/>Anthropic Cloud -> HTTPS :443 /mcp<br/>Header: Authorization: Bearer <claude-token>"]
+        Codex["3. OpenAI Codex (~/.codex/config.toml)<br/>(or Approved Alt: Gemini CLI)<br/>bearer_token_env_var: EXAMVAULT_MCP_TOKEN"]
     end
 
-    subgraph Stack["Portable 7-Container ExamVault Stack (AWS EC2 or Azure VM)"]
-        subgraph Edge["frontend-net (Edge & AI Tier)"]
-            Caddy["caddy:2.11.9-alpine<br/>Ports 80 & 443 (Auto Let's Encrypt TLS)"]
-            Nginx["frontend (nginx:1.27-alpine)<br/>SPA + Reverse Proxy | Blocks /internal/* (403)"]
-            MCP["mcp-service (python:3.12-slim)<br/>:8004 | 3 MCP Tools | Bearer Auth + Rate Limit<br/>frontend-net ONLY (Zero DB/Doc Access)"]
+    subgraph CloudHost["Cloud Compute Host (AWS EC2 t3.micro OR Azure Standard_B1s)"]
+        SG["Firewall (AWS SG / Azure NSG)<br/>Inbound: TCP 443 (HTTPS), TCP 80 (ACME Redirect), TCP 22 (Operator /32)<br/>Internal Ports 5432, 8001-8004 NEVER Exposed"]
+
+        subgraph FrontNet["Docker Bridge: frontend-net"]
+            Caddy["caddy:2.11.9-alpine<br/>Ports 80 & 443 | Automatic Let's Encrypt TLS + HSTS"]
+            Nginx["frontend (nginx:1.27-alpine)<br/>SPA + Reverse Proxy<br/>Blocks /internal/* (403) | Routes /mcp & /agent/*"]
+            MCP["mcp-service (python:3.12-slim | :8004 | appuser)<br/>AUTH GATE: Per-User/Role Bearer Tokens + Rate Limit (401/429)<br/>Roles: readonly / student / reviewer | Tool-Call Audit Logs<br/>3 Tools: search_exams, check_solution_status, request_solution_review"]
         end
 
-        subgraph APIs["Dual-Homed Services (frontend-net + backend-net)"]
-            Sub["submission-review-service (:8001)<br/>Submissions + review_requests + /internal/*"]
-            Cat["catalog-service (:8002)<br/>Verified Catalog + /internal/exams/*"]
+        subgraph AppTier["Dual-Homed APIs (frontend-net + backend-net)"]
+            Sub["submission-review-service (:8001)<br/>AUTH: X-Internal-Token (/internal/*) & X-Reviewer-Passcode<br/>DB-level per-user review_requests scoping"]
+            Cat["catalog-service (:8002)<br/>AUTH: X-Internal-Token (/internal/exams/*)"]
         end
 
-        subgraph DataTier["backend-net ONLY (Isolated Data Tier)"]
-            PG[("postgres:16-alpine (:5432)<br/>review_db & catalog_db")]
+        subgraph BackNet["Docker Bridge: backend-net ONLY (Unreachable from Caddy/Nginx/MCP)"]
+            PG[("postgres:16-alpine (:5432)<br/>Isolated review_db & catalog_db<br/>Port NEVER Published")]
             Doc["document-service (:8003)<br/>Immutable Versioned PDF Store"]
         end
     end
 
-    subgraph AWS["Cloud 1: AWS Learner Lab (us-east-1)"]
-        AWSDisk["10 GiB gp3 EBS (/mnt/examvault-pgdata) + Snapshots"]
-        AWSS3["Private Versioned S3 + LabRole (IMDSv2)"]
-        AWSDNS["Dynamic IPv4 + <dashed-ip>.sslip.io"]
+    subgraph CloudStorage["Multi-Cloud Persistence & Private Versioned Backups"]
+        AWSCloud["Cloud 1 — AWS (us-east-1)<br/>10 GiB gp3 EBS (/mnt/examvault-pgdata)<br/>Private Versioned S3 + LabRole (IMDSv2)<br/>Dynamic IP + *.sslip.io"]
+        AzureCloud["Cloud 2 — Azure (eastus, Terraform IaC)<br/>8 GiB StandardSSD Disk (/mnt/examvault-pgdata)<br/>Private Versioned Blob (No Keys) + Managed Identity RBAC<br/>Static IP + *.eastus.cloudapp.azure.com"]
     end
 
-    subgraph Azure["Cloud 2: Microsoft Azure (eastus, Terraform IaC)"]
-        AzDisk["8 GiB StandardSSD_LRS Disk (/mnt/examvault-pgdata) + Snapshots"]
-        AzBlob["Private Versioned Blob (No Keys) + Managed Identity RBAC"]
-        AzDNS["Static Standard IP + *.eastus.cloudapp.azure.com"]
-    end
-
-    Browser --> Caddy
-    AIClient --> Caddy
-    Caddy --> Nginx
+    AppAgent -->|"POST /agent/chat (HTTPS :443)"| SG
+    Claude -->|"Streamable HTTP /mcp (HTTPS :443)"| SG
+    Codex -->|"Streamable HTTP /mcp (HTTPS :443)"| SG
+    SG --> Caddy --> Nginx
     Nginx -->|"/mcp & /agent/*"| MCP
     Nginx -->|"/api/submissions*"| Sub
     Nginx -->|"/api/catalog*"| Cat
+    MCP -.->|"In-app agent discovers tools via /mcp"| MCP
     MCP -->|"GET /api/catalog/exams"| Cat
-    MCP -->|"X-Internal-Token"| Sub
+    MCP -->|"X-Internal-Token<br/>/internal/submissions/*/status?requested_by=<caller><br/>/internal/review-requests"| Sub
     Sub -->|"X-Internal-Token"| Cat
     Sub --> PG
     Cat --> PG
     Sub --> Doc
     Cat --> Doc
-    PG ==> AWSDisk
-    Doc ==> AWSDisk
-    PG ==> AzDisk
-    Doc ==> AzDisk
-    AWSDisk -.->|"AWS Console / aws s3api"| AWSS3
-    AzDisk -.->|"backup_to_azure_blob.sh"| AzBlob
+    PG ==> AWSCloud
+    Doc ==> AWSCloud
+    PG ==> AzureCloud
+    Doc ==> AzureCloud

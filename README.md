@@ -9,7 +9,19 @@ ExamVault is a containerized, security-segmented 5-service web application deplo
 - **Milestone C (Final Technical Report & T1–T8 Evidence):** [`docs/ExamVault_Technical_Report.md`](docs/ExamVault_Technical_Report.md) ([PDF](docs/ExamVault_Technical_Report.pdf)) · [`docs/test_evidence_log.md`](docs/test_evidence_log.md)
 
 ### Bonus Work (AI Agent / MCP + Azure Second Cloud)
-- **Bonus 1 — AI Agent / MCP Server & Caddy HTTPS:** [`docs/Bonus_MCP_Agent.md`](docs/Bonus_MCP_Agent.md) (`mcp-service` exposing `search_exams`, `check_solution_status`, and `request_solution_review` over Streamable HTTP `/mcp` with per-client Bearer tokens, rate limiting, and automatic Let's Encrypt TLS)
+- **Bonus 1 — AI Agent / MCP Server & Caddy HTTPS (10-Mark Bonus):** [`docs/Bonus_MCP_Agent.md`](docs/Bonus_MCP_Agent.md)
+  - Remote Streamable HTTP endpoint: **`https://<YOUR_DOMAIN>/mcp`** (port `443` via Caddy TLS; `http://localhost:8080/mcp` locally)
+  - Tools: `search_exams` *(read)*, `check_solution_status` *(read, per-user scoped)*, `request_solution_review` *(write, denied for `readonly` role)*
+  - In-app **Ask ExamVault AI** agent dynamically discovers tools from `/mcp` at runtime and displays a visible step-by-step tool-call trace
+  - **Claude Custom Connector:** Settings -> Connectors -> Add custom connector -> URL `https://<YOUR_DOMAIN>/mcp`, header `Authorization: Bearer <claude-user-token>`
+  - **OpenAI Codex (`~/.codex/config.toml`):**
+    ```toml
+    # Export token in shell first (never commit): export EXAMVAULT_MCP_TOKEN="your-token-here"
+    [mcp_servers.examvault]
+    url = "https://<YOUR_DOMAIN>/mcp"
+    bearer_token_env_var = "EXAMVAULT_MCP_TOKEN"
+    ```
+  - Full tool schemas, per-user/role token setup, Gemini CLI alternative, and troubleshooting: [`docs/Bonus_MCP_Agent.md`](docs/Bonus_MCP_Agent.md)
 - **Bonus 2 — Azure Second-Cloud Deployment (Terraform IaC):** [`docs/Bonus_Azure_MultiCloud.md`](docs/Bonus_Azure_MultiCloud.md) · [`docs/azure_test_evidence.md`](docs/azure_test_evidence.md)
 - **AWS vs. Azure Engineering Comparison:** [`docs/azure_vs_aws.md`](docs/azure_vs_aws.md)
 
